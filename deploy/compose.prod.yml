@@ -43,6 +43,20 @@ services:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
 
+  # pg_dump 매일 03:00 → ${BACKUP_DIR:-/srv/timecode/backups} (복구 방법: deploy/README.md)
+  backup:
+    image: postgres:17
+    restart: unless-stopped
+    <<: *app-env
+    environment:
+      TZ: Asia/Seoul
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - ${BACKUP_DIR:-/srv/timecode/backups}:/backups
+    depends_on:
+      db: { condition: service_healthy }
+
   # Cloudflare Tunnel (토큰 방식). 라우팅은 Cloudflare 대시보드에서 설정 — deploy/README.md
   cloudflared:
     image: cloudflare/cloudflared:2026.11.0
