@@ -1,0 +1,58 @@
+# 운영(개발 서버) 구성 — 외부 포트를 열지 않고 Cloudflare Tunnel로만 노출
+#   docker compose -p timecode -f deploy/compose.prod.yml --env-file /srv/timecode/.env up -d
+# 비밀값은 서버의 /srv/timecode/.env 에만 둔다 (deploy/prod.env.example 참고)
+name: timecode
+
+x-env: &app-env
+  env_file:
+    - path: ${TIMECODE_ENV_FILE:-/srv/timecode/.env}
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    <<: *app-env
+    environment:
+      TZ: Asia/Seoul
+      PGTZ: Asia/Seoul
+    command: ["postgres", "-c", "timezone=Asia/Seoul"]
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  api:
+    image: ghcr.io/bssm-re-act/timecode-backend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    <<: *app-env
+    environment:
+      ENV: ${APP_ENV:-dev}
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  # Cloudflare Tunnel (토큰 방식). 라우팅은 Cloudflare 대시보드에서 설정 — deploy/README.md
+  cloudflared:
+    image: cloudflare/cloudflared:2026.11.0
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN 필요}
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  db-data:
+  redis-data:
