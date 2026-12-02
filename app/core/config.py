@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     refresh_token_days: int = 14
     google_client_id: str = ""
     google_client_secret: str = ""
+    google_redirect_uri: str = ""
     allowed_domain: str = "bssm.hs.kr"
     root_admin_emails: str = ""  # 쉼표 구분
 
