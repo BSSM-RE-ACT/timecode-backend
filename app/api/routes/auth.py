@@ -169,11 +169,16 @@ def google_identity(id_token: str, nonce: str) -> dict:
     ):
         raise HTTPException(status_code=401, detail="Google 계정을 확인할 수 없습니다.")
 
-    return {"email": email.strip().lower(), "hd": claims.get("hd")}
+    return {"email": email.strip().lower(), "hd": claims.get("hd"), "subject": subject}
 
 
-def load_account(identity: dict, *, accept_consent: bool = False) -> dict:
+def load_account(
+    identity: dict, *, accept_consent: bool = False, sync_profile: bool = False
+) -> dict:
     settings = get_settings()
+    subject = identity.get("subject")
+    if not subject:
+        raise HTTPException(status_code=401, detail="다시 로그인해야 합니다.")
     email = identity["email"]
     is_root = email in settings.root_admins
     domain = settings.allowed_domain.strip().lower()
@@ -183,32 +188,60 @@ def load_account(identity: dict, *, accept_consent: bool = False) -> dict:
     try:
         with SessionLocal.begin() as db:
             # TCB-2 expects roster and users from the project's database migrations.
-            roster = db.execute(
-                text("SELECT id, name, kind FROM roster WHERE email = :email"),
-                {"email": email},
-            ).mappings().one_or_none()
+            roster = (
+                db.execute(
+                    text("SELECT id, name, kind FROM roster WHERE lower(email) = :email"),
+                    {"email": email},
+                )
+                .mappings()
+                .one_or_none()
+            )
             if not is_root and (roster is None or roster["kind"] not in ("teacher", "staff")):
                 raise HTTPException(status_code=403, detail="교직원 명단에 등록되지 않았습니다.")
 
             if accept_consent:
                 db.execute(
                     text("""
-                        INSERT INTO users (email, name, roles, roster_id, consented_at)
-                        VALUES (:email, :name, '[]', :roster_id, now())
-                        ON CONFLICT (email) DO UPDATE
-                        SET consented_at = COALESCE(users.consented_at, EXCLUDED.consented_at)
+                        INSERT INTO users (google_subject, email, name, roster_id, consented_at)
+                        VALUES (:subject, :email, :name, :roster_id, CURRENT_TIMESTAMP)
+                        ON CONFLICT (google_subject) DO UPDATE
+                        SET email = EXCLUDED.email, name = EXCLUDED.name,
+                            roster_id = EXCLUDED.roster_id,
+                            consented_at = COALESCE(users.consented_at, EXCLUDED.consented_at)
                         """),
                     {
+                        "subject": subject,
                         "email": email,
                         "name": roster["name"] if roster else email,
                         "roster_id": roster["id"] if roster else None,
                     },
                 )
 
-            user = db.execute(
-                text("SELECT id, name, roles, consented_at FROM users WHERE email = :email"),
-                {"email": email},
-            ).mappings().one_or_none()
+            if sync_profile:
+                db.execute(
+                    text("""
+                        UPDATE users SET email = :email, name = :name, roster_id = :roster_id
+                        WHERE google_subject = :subject
+                        """),
+                    {
+                        "subject": subject,
+                        "email": email,
+                        "name": roster["name"] if roster else email,
+                        "roster_id": roster["id"] if roster else None,
+                    },
+                )
+
+            user = (
+                db.execute(
+                    text(
+                        "SELECT id, name, roles, consented_at FROM users "
+                        "WHERE google_subject = :subject"
+                    ),
+                    {"subject": subject},
+                )
+                .mappings()
+                .one_or_none()
+            )
     except SQLAlchemyError as exc:
         raise HTTPException(status_code=503, detail="교직원 계정 정보를 읽을 수 없습니다.") from exc
 
@@ -234,9 +267,7 @@ def session_key(kind: str, token: str | None) -> str:
     return f"auth:{kind}:{digest}"
 
 
-def store_session(
-    kind: str, value: dict, seconds: int, *, replace_key: str | None = None
-) -> str:
+def store_session(kind: str, value: dict, seconds: int, *, replace_key: str | None = None) -> str:
     token = secrets.token_urlsafe(32)
     try:
         key = session_key(kind, token)
@@ -248,7 +279,9 @@ def store_session(
         else:
             redis_client.set(key, payload, ex=seconds)
     except RedisError as exc:
-        raise HTTPException(status_code=503, detail="로그인 세션 저장소를 사용할 수 없습니다.") from exc
+        raise HTTPException(
+            status_code=503, detail="로그인 세션 저장소를 사용할 수 없습니다."
+        ) from exc
     return token
 
 
@@ -259,7 +292,9 @@ def read_session(kind: str, token: str | None) -> dict:
     try:
         raw = redis_client.get(key)
     except RedisError as exc:
-        raise HTTPException(status_code=503, detail="로그인 세션 저장소를 사용할 수 없습니다.") from exc
+        raise HTTPException(
+            status_code=503, detail="로그인 세션 저장소를 사용할 수 없습니다."
+        ) from exc
     if raw is None:
         raise HTTPException(status_code=401, detail="로그인 세션이 만료되었거나 종료되었습니다.")
     return json.loads(raw)
@@ -355,32 +390,66 @@ def verify_origin(request: ClientRequest) -> None:
         raise HTTPException(status_code=403, detail="허용되지 않은 요청 출처입니다.")
 
 
+def revoke_browser_sessions(refresh_token: str | None, pending: str | None) -> None:
+    keys = [
+        session_key(kind, value)
+        for kind, value in (("refresh", refresh_token), ("consent", pending))
+        if value
+    ]
+    if keys:
+        try:
+            redis_client.delete(*keys)
+        except RedisError as exc:
+            raise HTTPException(
+                status_code=503, detail="로그인 세션을 종료할 수 없습니다."
+            ) from exc
+
+
 @router.get("/google/callback")
 def google_callback(
     code: str | None = None,
     state: str | None = None,
     error: str | None = None,
     cookie_state: Annotated[str | None, Cookie(alias=STATE_COOKIE)] = None,
+    refresh_token: Annotated[str | None, Cookie(alias=REFRESH_COOKIE)] = None,
+    pending: Annotated[str | None, Cookie(alias=CONSENT_COOKIE)] = None,
 ) -> JSONResponse:
     if not state or not cookie_state:
         raise HTTPException(status_code=400, detail="로그인 확인 정보가 없습니다.")
     if not hmac.compare_digest(state.encode(), cookie_state.encode()):
         raise HTTPException(status_code=400, detail="로그인 확인 정보가 일치하지 않습니다.")
 
+    switched_account = False
     try:
         if error or not code:
-            raise HTTPException(status_code=400, detail="Google 로그인이 취소되었거나 실패했습니다.")
+            raise HTTPException(
+                status_code=400, detail="Google 로그인이 취소되었거나 실패했습니다."
+            )
         identity = google_identity(exchange_google_code(code, get_google_redirect_uri()), state)
-        account = load_account(identity)
+        account = load_account(identity, sync_profile=True)
+        revoke_browser_sessions(refresh_token, pending)
+        switched_account = True
         if account["consent_required"]:
             token = store_session("consent", identity, 600)
-            response = JSONResponse({"consent_required": True}, headers={"Cache-Control": "no-store"})
+            response = JSONResponse(
+                {"consent_required": True}, headers={"Cache-Control": "no-store"}
+            )
             session_cookie(response, CONSENT_COOKIE, token, 600)
         else:
             response = login_response(identity, account)
     except HTTPException as exc:
         response = JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
 
+    if switched_account:
+        replaced_cookies = (ACCESS_COOKIE, REFRESH_COOKIE, CONSENT_COOKIE)
+        if response.status_code == 200:
+            replaced_cookies = (
+                (ACCESS_COOKIE, REFRESH_COOKIE)
+                if account["consent_required"]
+                else (CONSENT_COOKIE,)
+            )
+        for name in replaced_cookies:
+            clear_cookie(response, name)
     clear_cookie(response, STATE_COOKIE, samesite="lax")
     return response
 
@@ -410,16 +479,7 @@ def logout(
     pending: Annotated[str | None, Cookie(alias=CONSENT_COOKIE)] = None,
 ) -> JSONResponse:
     verify_origin(request)
-    keys = [
-        session_key(kind, value)
-        for kind, value in (("refresh", token), ("consent", pending))
-        if value
-    ]
-    if keys:
-        try:
-            redis_client.delete(*keys)
-        except RedisError as exc:
-            raise HTTPException(status_code=503, detail="로그인 세션을 종료할 수 없습니다.") from exc
+    revoke_browser_sessions(token, pending)
     response = JSONResponse({"logged_out": True})
     for name in (ACCESS_COOKIE, REFRESH_COOKIE, CONSENT_COOKIE):
         clear_cookie(response, name)
