@@ -171,8 +171,21 @@ def replace_class_schedule(connection, tables, slot, *, batch_id, user_id, sourc
         }
         if old["effective_from"] < slot.effective_from:
             end = slot.effective_from - timedelta(days=1)
-            connection.execute(update(base).where(base.c.id == slot_id).values(effective_to=end))
-            action, after = "update", {**before, "effective_to": end.isoformat()}
+            updated = connection.execute(
+                update(base)
+                .where(base.c.id == slot_id)
+                .values(effective_to=end, version=base.c.version + 1)
+                .returning(base.c.version, base.c.updated_at)
+            ).one()
+            action, after = (
+                "update",
+                {
+                    **before,
+                    "effective_to": end.isoformat(),
+                    "version": updated.version,
+                    "updated_at": updated.updated_at.isoformat(),
+                },
+            )
         else:
             connection.execute(delete(teacher).where(teacher.c.slot_id == slot_id))
             connection.execute(delete(group).where(group.c.slot_id == slot_id))

@@ -97,13 +97,17 @@ def cell_text(node: ET.Element) -> str:
     )
 
 
-def worksheet_rows(content: bytes) -> tuple[dict[int, dict[str, tuple[str, str]]], bool]:
+def worksheet_rows(
+    content: bytes, sheet_name: str = SHEET, *, optional: bool = False
+) -> tuple[dict[int, dict[str, tuple[str, str]]], bool]:
     with ZipFile(BytesIO(content)) as book:
         workbook = read_xml(book, "xl/workbook.xml")
         sheets = workbook.findall(f"{MAIN}sheets/{MAIN}sheet")
-        sheet = next((item for item in sheets if item.get("name") == SHEET), None)
+        sheet = next((item for item in sheets if item.get("name") == sheet_name), None)
         if sheet is None:
-            raise InvalidWorkbook(f"'{SHEET}' 시트가 필요합니다.")
+            if optional:
+                return {}, False
+            raise InvalidWorkbook(f"'{sheet_name}' 시트가 필요합니다.")
 
         rels = read_xml(book, "xl/_rels/workbook.xml.rels")
         relation = next(
@@ -185,6 +189,10 @@ def validate_xlsx(upload: BinaryIO, references: References, *, max_period: int =
     except (BadZipFile, ET.ParseError, KeyError, IndexError, OSError, RuntimeError, ValueError):
         return Validation(errors=(Issue(None, None, "xlsx", "XLSX 파일을 읽을 수 없습니다."),))
 
+    return validate_slot_rows(rows, epoch_1904, references, max_period=max_period)
+
+
+def validate_slot_rows(rows, epoch_1904, references, *, max_period=7) -> Validation:
     errors = []
     warnings = []
     slots = []
