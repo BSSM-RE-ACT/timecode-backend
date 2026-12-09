@@ -1,9 +1,11 @@
-"""권한 체크 뼈대. 실제 JWT 검증은 BE-1(인증) 담당이 채운다."""
+"""교직원 세션과 권한 확인."""
 
 from collections.abc import Callable
 from typing import Literal
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
+
+from app.api.routes.auth import ACCESS_COOKIE, REFRESH_COOKIE, authenticated_account, verify_origin
 
 Role = Literal["teacher", "staff", "admin", "super_admin"]
 
@@ -16,9 +18,13 @@ class CurrentUser:
         self.roles = roles
 
 
-def get_current_user() -> CurrentUser:
-    # TODO(TCB): Authorization 헤더 / 쿠키의 access JWT 검증
-    raise HTTPException(status.HTTP_401_UNAUTHORIZED, "로그인이 필요합니다")
+def get_current_user(request: Request) -> CurrentUser:
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        verify_origin(request)
+    account = authenticated_account(
+        request.cookies.get(ACCESS_COOKIE), request.cookies.get(REFRESH_COOKIE)
+    )
+    return CurrentUser(account["id"], account["email"], account["name"], account["roles"])
 
 
 def require_role(*roles: Role) -> Callable[..., CurrentUser]:
