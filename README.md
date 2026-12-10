@@ -29,6 +29,11 @@ uv run fastapi dev app/main.py   # http://localhost:8000/api/docs
 | 마이그레이션 적용 | `uv run alembic upgrade head` |
 | OpenAPI 내보내기 | `uv run python scripts/export_openapi.py` → `openapi.json` |
 
+## 배포
+
+main 머지 → GitHub Actions가 테스트·이미지 빌드(GHCR)·개발 서버 배포까지 한다.
+서버 설정·Cloudflare Tunnel·백업·롤백은 [deploy/README.md](deploy/README.md).
+
 ## 폴더 구조
 
 ```
@@ -40,6 +45,7 @@ app/
   schemas/         Pydantic 요청·응답 스키마
   services/        시간표 생성·검증 등 비즈니스 로직 (단위 테스트 필수)
 alembic/           마이그레이션
+deploy/            운영 compose, 백업 스크립트, 배포 문서
 mcp_server/        양식 맞추기 MCP (4단계)
 scripts/           유틸 스크립트
 tests/

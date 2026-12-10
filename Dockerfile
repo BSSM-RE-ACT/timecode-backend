@@ -15,5 +15,15 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY . .
 ENV PATH="/app/.venv/bin:$PATH"
 
+# CD가 git sha를 넣어 줌 → Sentry release
+ARG RELEASE=""
+ENV RELEASE=${RELEASE}
+
+RUN useradd --system --uid 10001 app && chown -R app /app
+USER app
+
 EXPOSE 8000
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers"]
+HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=5 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"
+# cloudflared가 다른 컨테이너에서 프록시하므로 X-Forwarded-* 를 모든 IP에서 신뢰
+CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"]

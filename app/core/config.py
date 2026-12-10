@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     # 시간표 규칙 (4장)
     max_period: int = Field(default=7, ge=1)
 
+    # 모니터링 — 비어 있으면 Sentry 끔
+    sentry_dsn: str = ""
+    sentry_traces_sample_rate: float = Field(default=0.1, ge=0, le=1)
+    release: str = ""  # 배포 이미지 태그(git sha). CD가 넣어 줌
+
     # rate limit (8장, 분당)
     rate_limit_user_per_min: int = 120
     rate_limit_ip_per_min: int = 1000

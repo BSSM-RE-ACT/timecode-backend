@@ -6,11 +6,14 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import api_router
 from app.core.config import get_settings
+from app.core.sentry import init_sentry
 
 settings = get_settings()
 
 os.environ["TZ"] = settings.tz
 time.tzset()
+
+init_sentry(settings)
 
 app = FastAPI(
     title="TimeCode API",
