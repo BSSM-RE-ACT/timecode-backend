@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.models.tables import ChangeType, Group, Room, SlotLock, Teacher
 from app.schemas.issue import IssueCode, Severity
 from app.services.overlay import Cell, CellStatus
-from app.services.schedule import Schedule
+from app.services.schedule import Schedule, days_between, load_schedule
 
 _WARNINGS = {IssueCode.no_effect, IssueCode.swap_unpaired}
 
@@ -238,3 +238,10 @@ def with_names(db: Session, issues: list[Issue]) -> list[Issue]:
         )
         for i in issues
     ]
+
+
+def list_issues(db: Session, start: dt.date, end: dt.date) -> list[Issue]:
+    s = load_schedule(db, start, end)
+    issues = [i for day in days_between(start, end) for i in find_issues(s, day)]
+    issues.sort(key=lambda i: (i.date, i.period_number or 0, i.code, i.group_ids))
+    return with_names(db, issues)

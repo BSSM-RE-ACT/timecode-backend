@@ -1,7 +1,7 @@
 import datetime as dt
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Query, status
 
 from app.api.deps import DbDep, EditorDep
 from app.models.tables import ChangeType
@@ -30,6 +30,10 @@ def list_changes(
     group_id: int | None = None,
     teacher_id: int | None = None,
     type: ChangeType | None = None,
+    since: Annotated[
+        dt.datetime | None,
+        Query(description="이 시각 이후 등록·수정된 것만 (삭제는 제외). 시간대가 없으면 한국 시간"),
+    ] = None,
 ) -> list[ChangeRead]:
     """변경 목록 (날짜·교시 순). 비로그인 조회 가능."""
     return service.list_changes(
@@ -39,6 +43,7 @@ def list_changes(
         group_id=group_id,
         teacher_id=teacher_id,
         type=type,
+        since=since,
     )
 
 

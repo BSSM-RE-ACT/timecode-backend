@@ -3,10 +3,12 @@
 import datetime as dt
 import uuid
 from collections.abc import Iterable
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.models.tables import Change, ChangeScope, ChangeType, WriteSource
 from app.schemas.change import (
     ChangeBatchRead,
@@ -81,6 +83,7 @@ def list_changes(
     group_id: int | None = None,
     teacher_id: int | None = None,
     type: ChangeType | None = None,
+    since: dt.datetime | None = None,
 ) -> list[ChangeRead]:
     q = select(Change).order_by(Change.date, Change.period_number.nulls_first(), Change.id)
     if date_from is not None:
@@ -93,6 +96,11 @@ def list_changes(
         q = q.where(Change.teacher_id == teacher_id)
     if type is not None:
         q = q.where(Change.type == type)
+    if since is not None:
+        if since.tzinfo is None:
+            since = since.replace(tzinfo=ZoneInfo(get_settings().tz))
+        # 같은 시각에 저장된 것을 놓치지 않도록 경계를 포함한다
+        q = q.where(Change.updated_at >= since)
     return [ChangeRead.model_validate(c) for c in db.scalars(q)]
 
 
