@@ -1,0 +1,86 @@
+import datetime as dt
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Query, status
+
+from app.api.deps import DbDep, EditorDep
+from app.models.tables import ChangeType
+from app.schemas.change import (
+    ChangeBatch,
+    ChangeBatchRead,
+    ChangeCreate,
+    ChangeRead,
+    ChangeUpdate,
+    ChangeValidation,
+)
+from app.schemas.issue import ConflictResponse
+from app.services import change as service
+
+router = APIRouter(prefix="/changes", tags=["changes"])
+CONFLICT: dict[int | str, dict[str, Any]] = {
+    409: {"model": ConflictResponse, "description": "시간표 충돌 또는 동시 수정"}
+}
+
+
+@router.get("", response_model=list[ChangeRead])
+def list_changes(
+    db: DbDep,
+    date_from: dt.date | None = None,
+    date_to: dt.date | None = None,
+    group_id: int | None = None,
+    teacher_id: int | None = None,
+    type: ChangeType | None = None,
+    since: Annotated[
+        dt.datetime | None,
+        Query(description="이 시각 이후 등록·수정된 것만 (삭제는 제외). 시간대가 없으면 한국 시간"),
+    ] = None,
+) -> list[ChangeRead]:
+    """변경 목록 (날짜·교시 순). 비로그인 조회 가능."""
+    return service.list_changes(
+        db,
+        date_from=date_from,
+        date_to=date_to,
+        group_id=group_id,
+        teacher_id=teacher_id,
+        type=type,
+        since=since,
+    )
+
+
+@router.get("/{change_id}", response_model=ChangeRead)
+def get_change(change_id: int, db: DbDep) -> ChangeRead:
+    return service.get_change(db, change_id)
+
+
+@router.post("", response_model=ChangeRead, status_code=status.HTTP_201_CREATED, responses=CONFLICT)
+def create_change(data: ChangeCreate, db: DbDep, user: EditorDep) -> ChangeRead:
+    """교사·교실·반이 겹치거나 고정된 칸이면 409."""
+    return service.create_change(db, data, user.id)
+
+
+@router.post(
+    "/batch",
+    response_model=ChangeBatchRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=CONFLICT,
+)
+def create_changes(data: ChangeBatch, db: DbDep, user: EditorDep) -> ChangeBatchRead:
+    """여러 건을 한꺼번에 등록 (교체 2건 등). 하나라도 충돌하면 전부 취소."""
+    return service.create_changes(db, data.changes, user.id)
+
+
+@router.post("/validate", response_model=ChangeValidation)
+def validate_changes(data: ChangeBatch, db: DbDep, user: EditorDep) -> ChangeValidation:
+    """저장하지 않고 충돌·경고만 미리 확인."""
+    return service.validate_changes(db, data.changes, user.id)
+
+
+@router.patch("/{change_id}", response_model=ChangeRead, responses=CONFLICT)
+def update_change(change_id: int, data: ChangeUpdate, db: DbDep, user: EditorDep) -> ChangeRead:
+    """version이 현재 값과 다르거나 시간표가 충돌하면 409."""
+    return service.update_change(db, change_id, data, user.id)
+
+
+@router.delete("/{change_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_change(change_id: int, db: DbDep, user: EditorDep) -> None:
+    service.delete_change(db, change_id, user.id)
