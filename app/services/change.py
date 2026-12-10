@@ -188,10 +188,22 @@ def update_change(db: Session, change_id: int, data: ChangeUpdate, user_id: int)
 
 
 def delete_change(db: Session, change_id: int, user_id: int) -> None:
+    """교체(swap)는 swap_pair_id로 묶인 짝도 함께 지운다 (명세 4장)."""
     change = _get(db, change_id, lock=True)
-    before = ChangeRead.model_validate(change)
-    db.delete(change)
-    write_log(
-        db, entity=ENTITY, entity_id=change_id, action="delete", user_id=user_id, before=before
-    )
+    targets = [change]
+    if change.swap_pair_id is not None:
+        targets = list(
+            db.scalars(
+                select(Change)
+                .where(Change.swap_pair_id == change.swap_pair_id)
+                .order_by(Change.id)
+                .with_for_update()
+            )
+        )
+    for target in targets:
+        before = ChangeRead.model_validate(target)
+        db.delete(target)
+        write_log(
+            db, entity=ENTITY, entity_id=target.id, action="delete", user_id=user_id, before=before
+        )
     flush(db, commit=True)

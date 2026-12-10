@@ -222,6 +222,19 @@ def test_batch_swap(client: TestClient, slots: SimpleNamespace, db: Session) -> 
     assert db.scalar(select(func.count()).select_from(ChangeLog)) == 2
 
 
+def test_delete_swap_removes_pair(client: TestClient, slots: SimpleNamespace, db: Session) -> None:
+    """교체 한 건을 지우면 짝도 같이 지워진다."""
+    pair = [
+        change("swap", group_id=slots.g1.id, new_teacher_id=slots.t2.id),
+        change("swap", group_id=slots.g2.id, new_teacher_id=slots.t1.id),
+    ]
+    a, _ = client.post(f"{URL}/batch", json={"changes": pair}).json()["changes"]
+    assert client.delete(f"{URL}/{a['id']}").status_code == 204
+    assert db.scalar(select(func.count()).select_from(Change)) == 0
+    deletes = select(func.count()).select_from(ChangeLog).where(ChangeLog.action == "delete")
+    assert db.scalar(deletes) == 2
+
+
 def test_batch_is_all_or_nothing(client: TestClient, slots: SimpleNamespace, db: Session) -> None:
     items = [
         change("cancel", 2, group_id=slots.g1.id),

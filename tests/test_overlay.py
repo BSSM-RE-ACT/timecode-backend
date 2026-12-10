@@ -156,15 +156,25 @@ def test_other_dates_ignored() -> None:
 
 
 # ---------- 우선순위 ----------
-def test_narrow_scope_beats_school_wide() -> None:
-    """전교 종일 행사여도 특정 반 보강이 있으면 그 반은 수업."""
+def test_school_wide_beats_narrow_scope() -> None:
+    """명세 4장: 전교(all) 변경이 반 변경보다 우선. 먼저 등록됐어도 이긴다."""
     slots = [Slot(1, MATH, [G1], [KIM]), Slot(1, MATH, [G2], [KIM])]
+    event = Chg(ChangeType.event, memo="개교기념 행사")
     sub = Chg(ChangeType.substitute, ChangeScope.group, 1, group_id=G1, new_teacher_id=PARK)
-    event = Chg(ChangeType.event, memo="개교기념 행사")  # 나중에 등록돼도 범위가 넓으면 진다
     c = _by_key(resolve_day(MON, slots, [sub, event]))
-    assert (c[(1, G1)].status, c[(1, G1)].teacher_ids) == (CellStatus.changed, (PARK,))
-    assert c[(1, G1)].change_ids == (event.id, sub.id)
+    assert c[(1, G1)].status == CellStatus.event
+    assert c[(1, G1)].change_ids == (sub.id, event.id)
     assert c[(1, G2)].status == CellStatus.event
+
+
+def test_teacher_scope_beats_group_scope() -> None:
+    """명세 4장: teacher > group. 반 교실변경 뒤에 등록돼도 교사 휴강이 이긴다."""
+    slots = [Slot(1, MATH, [G1], [KIM])]
+    trip = Chg(ChangeType.cancel, ChangeScope.teacher, 1, teacher_id=KIM)
+    room = Chg(ChangeType.room, ChangeScope.group, 1, group_id=G1, room_id=ROOM_B)
+    cell = resolve_day(MON, slots, [trip, room])[0]
+    assert cell.status == CellStatus.cancelled
+    assert cell.change_ids == (room.id, trip.id)
 
 
 def test_specific_period_beats_all_day() -> None:
