@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.tables import ChangeScope, ChangeType, WriteSource
 from app.schemas.common import PeriodNumber, Version
+from app.schemas.issue import IssueRead
 
 
 class ChangeCreate(BaseModel):
@@ -47,3 +48,18 @@ class ChangeRead(ChangeCreate):
     source: WriteSource
     created_at: dt.datetime
     updated_at: dt.datetime
+
+
+class ChangeBatch(BaseModel):
+    changes: list[ChangeCreate] = Field(min_length=1, max_length=50)
+
+
+class ChangeBatchRead(BaseModel):
+    changes: list[ChangeRead]
+    warnings: list[IssueRead]
+
+
+class ChangeValidation(BaseModel):
+    ok: bool = Field(description="False면 이대로 등록할 때 409")
+    conflicts: list[IssueRead]
+    warnings: list[IssueRead]

@@ -12,9 +12,10 @@ from app.models.tables import ChangeLog, WriteSource
 class ServiceError(Exception):
     status_code = 400
 
-    def __init__(self, detail: str):
+    def __init__(self, detail: str, **extra: Any):
         super().__init__(detail)
         self.detail = detail
+        self.extra = extra  # 응답 본문에 detail과 함께 담긴다 (JSON으로 바꿀 수 있는 값만)
 
 
 class NotFoundError(ServiceError):
