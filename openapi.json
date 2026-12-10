@@ -417,6 +417,25 @@
               ],
               "title": "Type"
             }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 시각 이후 등록·수정된 것만 (삭제는 제외). 시간대가 없으면 한국 시간",
+              "title": "Since"
+            },
+            "description": "이 시각 이후 등록·수정된 것만 (삭제는 제외). 시간대가 없으면 한국 시간"
           }
         ],
         "responses": {
@@ -710,6 +729,190 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ChangeValidation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/timetable/compare": {
+      "get": {
+        "tags": [
+          "timetable"
+        ],
+        "summary": "Compare",
+        "description": "기본 시간표와 달라진 칸만 (날짜·교시 순). 비로그인 조회 가능.\n\ngroup_id를 주면 그 반에 속한 분반·이동수업까지 포함한다.",
+        "operationId": "compare_api_timetable_compare_get",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "teacher_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Teacher Id"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "비면 오늘",
+              "title": "Date From"
+            },
+            "description": "비면 오늘"
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "비면 date_from부터 7일. 최대 62일",
+              "title": "Date To"
+            },
+            "description": "비면 date_from부터 7일. 최대 62일"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CellDiff"
+                  },
+                  "title": "Response Compare Api Timetable Compare Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/warnings": {
+      "get": {
+        "tags": [
+          "warnings"
+        ],
+        "summary": "List Warnings",
+        "description": "기간 안의 시간표 문제 (겹침·고정 위반·적용 안 되는 변경 등). 날짜·교시 순.",
+        "operationId": "list_warnings_api_warnings_get",
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "비면 오늘",
+              "title": "Date From"
+            },
+            "description": "비면 오늘"
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "비면 date_from부터 7일. 최대 62일",
+              "title": "Date To"
+            },
+            "description": "비면 date_from부터 7일. 최대 62일"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IssueRead"
+                  },
+                  "title": "Response List Warnings Api Warnings Get"
                 }
               }
             }
@@ -1039,6 +1242,87 @@
         ],
         "title": "BaseSlotUpdate",
         "description": "보낸 필드만 바뀐다. group_ids·teacher_ids를 보내면 통째로 교체."
+      },
+      "CellDiff": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "period_number": {
+            "type": "integer",
+            "title": "Period Number"
+          },
+          "group_id": {
+            "type": "integer",
+            "title": "Group Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CellStatus"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LessonRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LessonRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "change_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Change Ids"
+          },
+          "memo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "period_number",
+          "group_id",
+          "status",
+          "before",
+          "after",
+          "change_ids",
+          "memo"
+        ],
+        "title": "CellDiff",
+        "description": "기본 시간표와 달라진 칸 하나."
+      },
+      "CellStatus": {
+        "type": "string",
+        "enum": [
+          "normal",
+          "changed",
+          "cancelled",
+          "event"
+        ],
+        "title": "CellStatus"
       },
       "ChangeBatch": {
         "properties": {
@@ -1674,6 +1958,46 @@
           "change_ids"
         ],
         "title": "IssueRead"
+      },
+      "LessonRead": {
+        "properties": {
+          "subject_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Id"
+          },
+          "teacher_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Teacher Ids"
+          },
+          "room_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "subject_id",
+          "teacher_ids",
+          "room_id"
+        ],
+        "title": "LessonRead"
       },
       "Severity": {
         "type": "string",
