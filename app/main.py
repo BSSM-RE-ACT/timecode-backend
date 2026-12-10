@@ -37,4 +37,4 @@ app.include_router(api_router, prefix="/api")
 
 @app.exception_handler(ServiceError)
 def handle_service_error(_: Request, exc: ServiceError) -> JSONResponse:
-    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail, **exc.extra})

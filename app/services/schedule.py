@@ -1,0 +1,107 @@
+"""기간 안의 시간표 계산에 필요한 데이터를 한 번에 읽어 둔다 (계산 규칙은 overlay.py)."""
+
+import datetime as dt
+from collections import defaultdict
+from dataclasses import dataclass, field
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.models.tables import (
+    AcademicEvent,
+    Change,
+    EventKind,
+    Group,
+    GroupParent,
+    Holiday,
+    SlotLock,
+    Term,
+)
+from app.schemas.base_slot import BaseSlotRead
+from app.services.base_slot import list_slots
+from app.services.overlay import Cell, base_cells, resolve_day
+
+
+def days_between(start: dt.date, end: dt.date) -> list[dt.date]:
+    return [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]
+
+
+@dataclass
+class Schedule:
+    """공휴일·방학·학기 밖인 날은 slots에 없다."""
+
+    slots: dict[dt.date, list[BaseSlotRead]] = field(default_factory=dict)
+    changes: dict[dt.date, list[Change]] = field(default_factory=lambda: defaultdict(list))
+    parents: dict[int, set[int]] = field(default_factory=lambda: defaultdict(set))
+    home_rooms: dict[int, int | None] = field(default_factory=dict)
+    locks: list[SlotLock] = field(default_factory=list)
+    swap_counts: dict[object, int] = field(default_factory=dict)
+
+    def is_off(self, day: dt.date) -> bool:
+        return day not in self.slots
+
+    def base(self, day: dt.date) -> dict[tuple[int, int], Cell]:
+        return base_cells(self.slots.get(day, []), day)
+
+    def cells(self, day: dt.date) -> list[Cell]:
+        return resolve_day(
+            day,
+            self.slots.get(day, []),
+            self.changes.get(day, []),
+            parents=self.parents,
+            day_off=self.is_off(day),
+        )
+
+    def room(self, cell: Cell) -> int | None:
+        """칸에 교실이 비어 있으면 그룹 홈교실."""
+        return cell.room_id if cell.room_id is not None else self.home_rooms.get(cell.group_id)
+
+    def in_group(self, cell: Cell, group_id: int) -> bool:
+        """그 그룹의 칸이거나, 그 그룹에 속한 분반·이동수업의 칸인지."""
+        return cell.group_id == group_id or group_id in self.parents.get(cell.group_id, ())
+
+
+def load_schedule(db: Session, start: dt.date, end: dt.date) -> Schedule:
+    s = Schedule()
+
+    off = set(db.scalars(select(Holiday.date).where(Holiday.date.between(start, end))))
+    vacations = db.scalars(
+        select(AcademicEvent).where(
+            AcademicEvent.kind == EventKind.vacation,
+            AcademicEvent.start_date <= end,
+            AcademicEvent.end_date >= start,
+        )
+    ).all()
+    terms = db.scalars(
+        select(Term)
+        .where(Term.start_date <= end, Term.end_date >= start)
+        .order_by(Term.start_date.desc(), Term.id.desc())
+    ).all()
+    term_slots = {t.id: list_slots(db, term_id=t.id) for t in terms}
+    for day in days_between(start, end):
+        if day in off or any(v.start_date <= day <= v.end_date for v in vacations):
+            continue
+        term = next((t for t in terms if t.start_date <= day <= t.end_date), None)
+        if term is not None:
+            s.slots[day] = term_slots[term.id]
+
+    for change in db.scalars(
+        select(Change).where(Change.date.between(start, end)).order_by(Change.id)
+    ):
+        s.changes[change.date].append(change)
+    for group_id, parent_id in db.execute(
+        select(GroupParent.group_id, GroupParent.parent_group_id)
+    ):
+        s.parents[group_id].add(parent_id)
+    s.home_rooms = {i: r for i, r in db.execute(select(Group.id, Group.home_room_id))}
+    s.locks = list(db.scalars(select(SlotLock).order_by(SlotLock.id)))
+
+    pairs = {c.swap_pair_id for cs in s.changes.values() for c in cs if c.swap_pair_id}
+    if pairs:
+        rows = db.execute(
+            select(Change.swap_pair_id, func.count())
+            .where(Change.swap_pair_id.in_(pairs))
+            .group_by(Change.swap_pair_id)
+        )
+        s.swap_counts = {pair: n for pair, n in rows}
+    return s

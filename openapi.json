@@ -451,6 +451,7 @@
           "changes"
         ],
         "summary": "Create Change",
+        "description": "교사·교실·반이 겹치거나 고정된 칸이면 409.",
         "operationId": "create_change_api_changes_post",
         "requestBody": {
           "required": true,
@@ -469,6 +470,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ChangeRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "시간표 충돌 또는 동시 수정",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResponse"
                 }
               }
             }
@@ -532,7 +543,7 @@
           "changes"
         ],
         "summary": "Update Change",
-        "description": "version이 현재 값과 다르면 409.",
+        "description": "version이 현재 값과 다르거나 시간표가 충돌하면 409.",
         "operationId": "update_change_api_changes__change_id__patch",
         "parameters": [
           {
@@ -562,6 +573,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ChangeRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "시간표 충돌 또는 동시 수정",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResponse"
                 }
               }
             }
@@ -598,6 +619,100 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/changes/batch": {
+      "post": {
+        "tags": [
+          "changes"
+        ],
+        "summary": "Create Changes",
+        "description": "여러 건을 한꺼번에 등록 (교체 2건 등). 하나라도 충돌하면 전부 취소.",
+        "operationId": "create_changes_api_changes_batch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeBatchRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "시간표 충돌 또는 동시 수정",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/changes/validate": {
+      "post": {
+        "tags": [
+          "changes"
+        ],
+        "summary": "Validate Changes",
+        "description": "저장하지 않고 충돌·경고만 미리 확인.",
+        "operationId": "validate_changes_api_changes_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeValidation"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -924,6 +1039,48 @@
         ],
         "title": "BaseSlotUpdate",
         "description": "보낸 필드만 바뀐다. group_ids·teacher_ids를 보내면 통째로 교체."
+      },
+      "ChangeBatch": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeCreate"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Changes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "changes"
+        ],
+        "title": "ChangeBatch"
+      },
+      "ChangeBatchRead": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeRead"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/IssueRead"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "changes",
+          "warnings"
+        ],
+        "title": "ChangeBatchRead"
       },
       "ChangeCreate": {
         "properties": {
@@ -1356,6 +1513,64 @@
         "title": "ChangeUpdate",
         "description": "보낸 필드만 바뀐다."
       },
+      "ChangeValidation": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "False면 이대로 등록할 때 409"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/IssueRead"
+            },
+            "type": "array",
+            "title": "Conflicts"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/IssueRead"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "conflicts",
+          "warnings"
+        ],
+        "title": "ChangeValidation"
+      },
+      "ConflictResponse": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "conflicts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/IssueRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conflicts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "ConflictResponse",
+        "description": "409 응답. 동시 수정 등 다른 409에는 conflicts가 없다."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1368,6 +1583,105 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "IssueCode": {
+        "type": "string",
+        "enum": [
+          "teacher_double",
+          "room_double",
+          "group_double",
+          "slot_locked",
+          "no_effect",
+          "swap_unpaired"
+        ],
+        "title": "IssueCode"
+      },
+      "IssueRead": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/IssueCode"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "period_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Number"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "group_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Group Ids"
+          },
+          "teacher_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teacher Id"
+          },
+          "room_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Id"
+          },
+          "change_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Change Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "severity",
+          "date",
+          "period_number",
+          "message",
+          "group_ids",
+          "teacher_id",
+          "room_id",
+          "change_ids"
+        ],
+        "title": "IssueRead"
+      },
+      "Severity": {
+        "type": "string",
+        "enum": [
+          "error",
+          "warning"
+        ],
+        "title": "Severity"
       },
       "ValidationError": {
         "properties": {
