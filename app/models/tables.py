@@ -127,6 +127,7 @@ class Roster(Base):
 class User(Base):
     __tablename__ = "users"
     id: Mapped[int] = pk()
+    google_subject: Mapped[str | None] = mapped_column(String, unique=True)
     email: Mapped[str] = mapped_column(String, unique=True)
     name: Mapped[str]
     roles: Mapped[list[str]] = mapped_column(ARRAY(String))  # teacher/staff/admin/super_admin

@@ -190,7 +190,7 @@ def load_account(
             # TCB-2 expects roster and users from the project's database migrations.
             roster = (
                 db.execute(
-                    text("SELECT id, name, kind FROM roster WHERE lower(email) = :email"),
+                    text("SELECT id, name, kind FROM rosters WHERE lower(email) = :email"),
                     {"email": email},
                 )
                 .mappings()
@@ -202,8 +202,10 @@ def load_account(
             if accept_consent:
                 db.execute(
                     text("""
-                        INSERT INTO users (google_subject, email, name, roster_id, consented_at)
-                        VALUES (:subject, :email, :name, :roster_id, CURRENT_TIMESTAMP)
+                        INSERT INTO users
+                            (google_subject, email, name, roster_id, consented_at, roles)
+                        VALUES (:subject, :email, :name, :roster_id, CURRENT_TIMESTAMP,
+                                ARRAY[]::varchar[])
                         ON CONFLICT (google_subject) DO UPDATE
                         SET email = EXCLUDED.email, name = EXCLUDED.name,
                             roster_id = EXCLUDED.roster_id,
