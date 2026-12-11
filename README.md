@@ -19,6 +19,18 @@ uv run alembic upgrade head
 uv run fastapi dev app/main.py   # http://localhost:8000/api/docs
 ```
 
+### 샘플 시간표 넣기 (개발용)
+
+가상 데이터: 2026-2학기 1학년 1~4반, 1~7교시. 샘플 주 2026-11-16~20에 보강·교체·교실변경·휴강·행사 변경이 있다
+(디자인 기준 오늘 = 화 11/17, 1학년 2반). 내용은 `app/sample_data.py`.
+
+```bash
+uv run python scripts/seed_dev.py --reset   # 비우고 넣기 → /api/timetable/compare?group_id=2&date_from=2026-11-16
+uv run python scripts/seed_dev.py --clear   # 테스트(pytest)는 빈 DB를 가정하므로 돌리기 전에 비운다
+```
+
+프론트 MSW 목 JSON도 같은 데이터로 만든다: `--export-mock ../timecode-frontend/packages/api/mocks/data/sample-timetable.json`
+
 ## 자주 쓰는 명령
 
 | 하는 일 | 명령 |
