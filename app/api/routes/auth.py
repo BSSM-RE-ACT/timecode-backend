@@ -4,14 +4,15 @@ import hmac
 import json
 import secrets
 import time
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.error import URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from fastapi import APIRouter, Body, Cookie, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Response
 from fastapi import Request as ClientRequest
 from fastapi.responses import JSONResponse, RedirectResponse
+from pydantic import BaseModel, StrictBool
 from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -21,6 +22,8 @@ from app.core.db import SessionLocal
 from app.core.redis import redis_client
 
 router = APIRouter(prefix="/auth")
+Audience = Literal["app", "admin"]
+ADMIN_ROLES = {"admin", "super_admin"}
 
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -39,19 +42,69 @@ return 1
 """
 
 
+class ConsentStatus(BaseModel):
+    consent_required: bool
+
+
 class NoTokenEndpointRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
 
-def get_google_redirect_uri() -> str:
-    return getattr(get_settings(), "google_redirect_uri", "")
+def get_google_redirect_uri(audience: Audience = "app") -> str:
+    settings = get_settings()
+    return (
+        settings.admin_google_redirect_uri if audience == "admin" else settings.google_redirect_uri
+    )
+
+
+def cookie_name(name: str, audience: Audience) -> str:
+    return f"admin_{name}" if audience == "admin" else name
+
+
+def verify_admin_host(request: ClientRequest) -> None:
+    settings = get_settings()
+    callback = urlsplit(settings.admin_google_redirect_uri)
+    origin = urlsplit(settings.admin_origin)
+    if (
+        not callback.hostname
+        or callback.path != "/api/admin/auth/google/callback"
+        or (
+            settings.env in ("prod", "dev")
+            and (
+                callback.scheme != "https"
+                or (callback.scheme, callback.netloc) != (origin.scheme, origin.netloc)
+            )
+        )
+    ):
+        raise HTTPException(503, "관리자 Google 로그인 설정을 확인하세요.")
+    if request.url.netloc.lower() != callback.netloc.lower():
+        raise HTTPException(403, "관리자 API 호스트가 필요합니다.")
+
+
+def use_admin_audience(request: ClientRequest) -> None:
+    verify_admin_host(request)
+    request.state.auth_audience = "admin"
+
+
+admin_router = APIRouter(prefix="/admin/auth", dependencies=[Depends(use_admin_audience)])
+
+
+def authentication_audience(request: ClientRequest) -> Audience:
+    return getattr(request.state, "auth_audience", "app")
+
+
+def require_audience_role(account: dict, audience: Audience) -> None:
+    if audience == "admin" and ADMIN_ROLES.isdisjoint(account["roles"]):
+        raise HTTPException(403, "관리자 권한이 필요합니다.")
 
 
 @router.get("/google")
-def google() -> RedirectResponse:
+@admin_router.get("/google")
+def google(request: ClientRequest) -> RedirectResponse:
+    audience = authentication_audience(request)
     settings = get_settings()
-    redirect_uri = get_google_redirect_uri()
+    redirect_uri = get_google_redirect_uri(audience)
 
     if not settings.google_client_id or not settings.google_client_secret or not redirect_uri:
         raise HTTPException(
@@ -59,7 +112,10 @@ def google() -> RedirectResponse:
             detail="Google 로그인 설정이 아직 준비되지 않았습니다.",
         )
 
-    state = secrets.token_urlsafe(32)
+    # Strict cookies can be absent on the browser's return from Google.
+    state = store_session(
+        "oauth", {"previous_keys": browser_session_keys(request, audience)}, 600, audience=audience
+    )
     query = urlencode(
         {
             "client_id": settings.google_client_id,
@@ -77,7 +133,7 @@ def google() -> RedirectResponse:
         headers={"Cache-Control": "no-store"},
     )
     response.set_cookie(
-        key=STATE_COOKIE,
+        key=cookie_name(STATE_COOKIE, audience),
         value=state,
         max_age=600,
         httponly=True,
@@ -268,18 +324,26 @@ def load_account(
     }
 
 
-def session_key(kind: str, token: str | None) -> str:
+def session_key(kind: str, token: str | None, audience: Audience = "app") -> str:
     if not token:
         raise HTTPException(status_code=401, detail="로그인이 필요합니다.")
     digest = hashlib.sha256(token.encode()).hexdigest()
-    return f"auth:{kind}:{digest}"
+    prefix = "auth:admin" if audience == "admin" else "auth"
+    return f"{prefix}:{kind}:{digest}"
 
 
-def store_session(kind: str, value: dict, seconds: int, *, replace_key: str | None = None) -> str:
+def store_session(
+    kind: str,
+    value: dict,
+    seconds: int,
+    *,
+    audience: Audience = "app",
+    replace_key: str | None = None,
+) -> str:
     token = secrets.token_urlsafe(32)
     try:
-        key = session_key(kind, token)
-        payload = json.dumps(value)
+        key = session_key(kind, token, audience)
+        payload = json.dumps({**value, "aud": audience})
         if replace_key:
             replaced = redis_client.eval(ROTATE_SESSION, 2, replace_key, key, payload, seconds)
             if not replaced:
@@ -293,10 +357,10 @@ def store_session(kind: str, value: dict, seconds: int, *, replace_key: str | No
     return token
 
 
-def read_session(kind: str, token: str | None) -> dict:
+def read_session(kind: str, token: str | None, audience: Audience = "app") -> dict:
     if not token:
         raise HTTPException(status_code=401, detail="로그인이 필요합니다.")
-    key = session_key(kind, token)
+    key = session_key(kind, token, audience)
     try:
         raw = redis_client.get(key)
     except RedisError as exc:
@@ -309,7 +373,7 @@ def read_session(kind: str, token: str | None) -> dict:
         session = json.loads(raw)
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=401, detail="유효하지 않은 로그인 세션입니다.") from exc
-    if not isinstance(session, dict):
+    if not isinstance(session, dict) or session.get("aud", "app") != audience:
         raise HTTPException(status_code=401, detail="유효하지 않은 로그인 세션입니다.")
     return session
 
@@ -321,14 +385,14 @@ def jwt_signature(message: str) -> str:
     return encode_segment(hmac.digest(secret.encode(), message.encode(), "sha256"))
 
 
-def issue_access(session_id: str, user_id: int, expires: int) -> str:
-    claims = {"sub": str(user_id), "sid": session_id, "aud": "app", "exp": expires}
+def issue_access(session_id: str, user_id: int, expires: int, audience: Audience = "app") -> str:
+    claims = {"sub": str(user_id), "sid": session_id, "aud": audience, "exp": expires}
     payload = encode_segment(json.dumps(claims).encode())
     message = f"{JWT_HEADER}.{payload}"
     return f"{message}.{jwt_signature(message)}"
 
 
-def read_access(token: str | None, session_id: str | None) -> dict:
+def read_access(token: str | None, session_id: str | None, audience: Audience = "app") -> dict:
     if not token or not session_id:
         raise HTTPException(status_code=401, detail="로그인이 필요합니다.")
     try:
@@ -338,7 +402,7 @@ def read_access(token: str | None, session_id: str | None) -> dict:
             raise ValueError
         claims = json.loads(decode_segment(payload))
         if (
-            claims["aud"] != "app"
+            claims["aud"] != audience
             or type(claims["exp"]) is not int
             or claims["exp"] <= time.time()
             or claims["sid"] != session_id
@@ -349,23 +413,27 @@ def read_access(token: str | None, session_id: str | None) -> dict:
     return claims
 
 
-def session_cookie(response: JSONResponse, name: str, value: str, seconds: int) -> None:
+def session_cookie(
+    response: JSONResponse, name: str, value: str, seconds: int, audience: Audience
+) -> None:
     response.set_cookie(
-        name,
+        cookie_name(name, audience),
         value,
         max_age=seconds,
         httponly=True,
         samesite="strict",
-        secure=get_google_redirect_uri().startswith("https://"),
+        secure=get_google_redirect_uri(audience).startswith("https://"),
     )
 
 
-def clear_cookie(response: JSONResponse, name: str, *, samesite: str = "strict") -> None:
+def clear_cookie(
+    response: JSONResponse, name: str, audience: Audience, *, samesite: str = "strict"
+) -> None:
     response.delete_cookie(
-        name,
+        cookie_name(name, audience),
         httponly=True,
         samesite=samesite,
-        secure=get_google_redirect_uri().startswith("https://"),
+        secure=get_google_redirect_uri(audience).startswith("https://"),
     )
 
 
@@ -374,6 +442,7 @@ def login_response(
     account: dict,
     deadline: int | None = None,
     *,
+    audience: Audience = "app",
     replace_key: str | None = None,
 ) -> JSONResponse:
     settings = get_settings()
@@ -389,32 +458,42 @@ def login_response(
         "refresh",
         {"identity": identity, "user_id": account["id"], "deadline": deadline},
         remaining,
+        audience=audience,
         replace_key=replace_key,
     )
     # Bind the access token to a hash of the session ID without embedding the refresh secret.
     access_token = issue_access(
-        session_key("refresh", session_id), account["id"], now + access_seconds
+        session_key("refresh", session_id, audience), account["id"], now + access_seconds, audience
     )
     response = JSONResponse(account, headers={"Cache-Control": "no-store"})
-    session_cookie(response, ACCESS_COOKIE, access_token, access_seconds)
-    session_cookie(response, REFRESH_COOKIE, session_id, remaining)
+    session_cookie(response, ACCESS_COOKIE, access_token, access_seconds, audience)
+    session_cookie(response, REFRESH_COOKIE, session_id, remaining, audience)
     return response
 
 
-def verify_origin(request: ClientRequest) -> None:
+def verify_origin(request: ClientRequest, audience: Audience = "app") -> None:
     origin = request.headers.get("origin")
-    callback = urlsplit(get_google_redirect_uri())
+    callback = urlsplit(get_google_redirect_uri(audience))
     api_origin = f"{callback.scheme}://{callback.netloc}"
-    if origin and origin not in (*get_settings().cors_origins, api_origin):
+    settings = get_settings()
+    allowed = (
+        (settings.admin_origin, api_origin)
+        if audience == "admin"
+        else (*settings.cors_origins, api_origin)
+    )
+    if origin and origin not in allowed:
         raise HTTPException(status_code=403, detail="허용되지 않은 요청 출처입니다.")
 
 
-def revoke_browser_sessions(refresh_token: str | None, pending: str | None) -> None:
-    keys = [
-        session_key(kind, value)
-        for kind, value in (("refresh", refresh_token), ("consent", pending))
-        if value
+def browser_session_keys(request: ClientRequest, audience: Audience) -> list[str]:
+    return [
+        session_key(kind, token, audience)
+        for kind, name in (("refresh", REFRESH_COOKIE), ("consent", CONSENT_COOKIE))
+        if (token := request_cookie(request, name, audience))
     ]
+
+
+def revoke_sessions(keys: list[str]) -> None:
     if keys:
         try:
             redis_client.delete(*keys)
@@ -424,38 +503,54 @@ def revoke_browser_sessions(refresh_token: str | None, pending: str | None) -> N
             ) from exc
 
 
+def request_cookie(request: ClientRequest, name: str, audience: Audience) -> str | None:
+    return request.cookies.get(cookie_name(name, audience))
+
+
 @router.get("/google/callback")
+@admin_router.get("/google/callback")
 def google_callback(
+    request: ClientRequest,
     code: str | None = None,
     state: str | None = None,
     error: str | None = None,
-    cookie_state: Annotated[str | None, Cookie(alias=STATE_COOKIE)] = None,
-    refresh_token: Annotated[str | None, Cookie(alias=REFRESH_COOKIE)] = None,
-    pending: Annotated[str | None, Cookie(alias=CONSENT_COOKIE)] = None,
 ) -> JSONResponse:
+    audience = authentication_audience(request)
+    cookie_state = request_cookie(request, STATE_COOKIE, audience)
     if not state or not cookie_state:
         raise HTTPException(status_code=400, detail="로그인 확인 정보가 없습니다.")
     if not hmac.compare_digest(state.encode(), cookie_state.encode()):
         raise HTTPException(status_code=400, detail="로그인 확인 정보가 일치하지 않습니다.")
 
+    oauth_key = session_key("oauth", state, audience)
+    try:
+        raw = redis_client.getdel(oauth_key)
+    except RedisError as exc:
+        raise HTTPException(503, "로그인 요청을 확인할 수 없습니다.") from exc
+    if raw is None:
+        raise HTTPException(400, "로그인 요청이 종료되었습니다.")
+    previous_keys = json.loads(raw)["previous_keys"]
     switched_account = False
     try:
         if error or not code:
             raise HTTPException(
                 status_code=400, detail="Google 로그인이 취소되었거나 실패했습니다."
             )
-        identity = google_identity(exchange_google_code(code, get_google_redirect_uri()), state)
-        account = load_account(identity, sync_profile=True)
-        revoke_browser_sessions(refresh_token, pending)
+        identity = google_identity(
+            exchange_google_code(code, get_google_redirect_uri(audience)), state
+        )
         switched_account = True
+        revoke_sessions(previous_keys + browser_session_keys(request, audience))
+        account = load_account(identity, sync_profile=True)
+        require_audience_role(account, audience)
         if account["consent_required"]:
-            token = store_session("consent", identity, 600)
+            token = store_session("consent", identity, 600, audience=audience)
             response = JSONResponse(
                 {"consent_required": True}, headers={"Cache-Control": "no-store"}
             )
-            session_cookie(response, CONSENT_COOKIE, token, 600)
+            session_cookie(response, CONSENT_COOKIE, token, 600, audience)
         else:
-            response = login_response(identity, account)
+            response = login_response(identity, account, audience=audience)
     except HTTPException as exc:
         response = JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
 
@@ -468,81 +563,114 @@ def google_callback(
                 else (CONSENT_COOKIE,)
             )
         for name in replaced_cookies:
-            clear_cookie(response, name)
-    clear_cookie(response, STATE_COOKIE, samesite="lax")
+            clear_cookie(response, name, audience)
+    clear_cookie(response, STATE_COOKIE, audience, samesite="lax")
     return response
 
 
-@router.post("/refresh")
-def refresh(
-    request: ClientRequest,
-    token: Annotated[str | None, Cookie(alias=REFRESH_COOKIE)] = None,
-) -> JSONResponse:
-    verify_origin(request)
-    session = read_session("refresh", token)
-    account = load_account(session["identity"])
-    if account["id"] != session["user_id"] or account["consent_required"]:
-        raise HTTPException(status_code=401, detail="다시 로그인해야 합니다.")
-    return login_response(
-        session["identity"],
-        account,
-        session["deadline"],
-        replace_key=session_key("refresh", token),
-    )
-
-
-@router.post("/logout")
-def logout(
-    request: ClientRequest,
-    token: Annotated[str | None, Cookie(alias=REFRESH_COOKIE)] = None,
-    pending: Annotated[str | None, Cookie(alias=CONSENT_COOKIE)] = None,
-) -> JSONResponse:
-    verify_origin(request)
-    revoke_browser_sessions(token, pending)
-    response = JSONResponse({"logged_out": True})
-    for name in (ACCESS_COOKIE, REFRESH_COOKIE, CONSENT_COOKIE):
-        clear_cookie(response, name)
-    return response
-
-
-@router.post("/consent")
-def consent(
-    request: ClientRequest,
-    accepted: Annotated[bool, Body(embed=True)],
-    pending: Annotated[str | None, Cookie(alias=CONSENT_COOKIE)] = None,
-) -> JSONResponse:
-    verify_origin(request)
-    if not accepted:
-        raise HTTPException(status_code=400, detail="개인정보 수집·이용에 동의해야 합니다.")
-    jwt_signature("")
-    identity = read_session("consent", pending)
-    account = load_account(identity, accept_consent=True)
-    response = login_response(identity, account, replace_key=session_key("consent", pending))
-    clear_cookie(response, CONSENT_COOKIE)
-    return response
-
-
-def authenticated_account(access: str | None, refresh_token: str | None) -> dict:
-    session_id = session_key("refresh", refresh_token) if refresh_token else None
-    claims = read_access(access, session_id)
-    session = read_session("refresh", refresh_token)
+def session_account(session: dict, audience: Audience) -> tuple[dict, dict]:
     identity = session.get("identity")
     if not isinstance(identity, dict) or not isinstance(identity.get("email"), str):
         raise HTTPException(status_code=401, detail="다시 로그인해야 합니다.")
     account = load_account(identity)
-    if (
-        account["id"] != session.get("user_id")
-        or str(account["id"]) != claims["sub"]
-        or account["consent_required"]
-    ):
+    if account["id"] != session.get("user_id") or account["consent_required"]:
+        raise HTTPException(status_code=401, detail="다시 로그인해야 합니다.")
+    require_audience_role(account, audience)
+    return identity, account
+
+
+@router.post("/refresh")
+@admin_router.post("/refresh")
+def refresh(request: ClientRequest) -> JSONResponse:
+    audience = authentication_audience(request)
+    verify_origin(request, audience)
+    token = request_cookie(request, REFRESH_COOKIE, audience)
+    session = read_session("refresh", token, audience)
+    identity, account = session_account(session, audience)
+    return login_response(
+        identity,
+        account,
+        session["deadline"],
+        audience=audience,
+        replace_key=session_key("refresh", token, audience),
+    )
+
+
+@router.post("/logout")
+@admin_router.post("/logout")
+def logout(request: ClientRequest) -> JSONResponse:
+    audience = authentication_audience(request)
+    verify_origin(request, audience)
+    keys = browser_session_keys(request, audience)
+    state = request_cookie(request, STATE_COOKIE, audience)
+    if state:
+        keys.append(session_key("oauth", state, audience))
+    revoke_sessions(keys)
+    response = JSONResponse({"logged_out": True}, headers={"Cache-Control": "no-store"})
+    clear_cookie(response, STATE_COOKIE, audience, samesite="lax")
+    for name in (ACCESS_COOKIE, REFRESH_COOKIE, CONSENT_COOKIE):
+        clear_cookie(response, name, audience)
+    return response
+
+
+@router.get("/consent", responses={401: {"description": "동의 세션이 없거나 만료됨"}})
+@admin_router.get("/consent", responses={401: {"description": "동의 세션이 없거나 만료됨"}})
+def consent_status(request: ClientRequest, response: Response) -> ConsentStatus:
+    audience = authentication_audience(request)
+    verify_origin(request, audience)
+    identity = read_session("consent", request_cookie(request, CONSENT_COOKIE, audience), audience)
+    account = load_account(identity)
+    require_audience_role(account, audience)
+    response.headers["Cache-Control"] = "no-store"
+    return ConsentStatus(consent_required=account["consent_required"])
+
+
+@router.post("/consent")
+@admin_router.post("/consent")
+def consent(
+    request: ClientRequest,
+    accepted: Annotated[StrictBool, Body(embed=True)],
+) -> JSONResponse:
+    audience = authentication_audience(request)
+    verify_origin(request, audience)
+    if not accepted:
+        raise HTTPException(status_code=400, detail="개인정보 수집·이용에 동의해야 합니다.")
+    jwt_signature("")
+    pending = request_cookie(request, CONSENT_COOKIE, audience)
+    identity = read_session("consent", pending, audience)
+    require_audience_role(load_account(identity), audience)
+    account = load_account(identity, accept_consent=True)
+    require_audience_role(account, audience)
+    response = login_response(
+        identity,
+        account,
+        audience=audience,
+        replace_key=session_key("consent", pending, audience),
+    )
+    clear_cookie(response, CONSENT_COOKIE, audience)
+    return response
+
+
+def authenticated_account(
+    access: str | None, refresh_token: str | None, audience: Audience = "app"
+) -> dict:
+    session_id = session_key("refresh", refresh_token, audience) if refresh_token else None
+    claims = read_access(access, session_id, audience)
+    session = read_session("refresh", refresh_token, audience)
+    _, account = session_account(session, audience)
+    if str(account["id"]) != claims["sub"]:
         raise HTTPException(status_code=401, detail="다시 로그인해야 합니다.")
     return account
 
 
 @router.get("/me")
-def info(
-    access: Annotated[str | None, Cookie(alias=ACCESS_COOKIE)] = None,
-    refresh_token: Annotated[str | None, Cookie(alias=REFRESH_COOKIE)] = None,
-) -> JSONResponse:
-    account = authenticated_account(access, refresh_token)
+@admin_router.get("/me")
+def info(request: ClientRequest) -> JSONResponse:
+    audience = authentication_audience(request)
+    verify_origin(request, audience)
+    account = authenticated_account(
+        request_cookie(request, ACCESS_COOKIE, audience),
+        request_cookie(request, REFRESH_COOKIE, audience),
+        audience,
+    )
     return JSONResponse(account, headers={"Cache-Control": "no-store"})

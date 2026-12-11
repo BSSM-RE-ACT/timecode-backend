@@ -5,7 +5,7 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -51,11 +51,11 @@ def reader(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
         )
         connection.exec_driver_sql(
             "CREATE TABLE users (id INTEGER PRIMARY KEY, google_subject TEXT UNIQUE, "
-            "email TEXT, name TEXT, roles TEXT, consented_at TEXT)"
+            "email TEXT, name TEXT, roles TEXT, consented_at TEXT, roster_id INTEGER)"
         )
         connection.exec_driver_sql(
             "INSERT INTO users VALUES (1, 'google-test-id', 'teacher@bssm.hs.kr', "
-            "'교사', '[]', '2027-01-01')"
+            "'교사', '[]', '2027-01-01', 1)"
         )
     monkeypatch.setattr(auth, "SessionLocal", sessionmaker(bind=engine))
     models = (
@@ -90,7 +90,7 @@ def reader(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
                 Group(id=1, code="1-1", type=GroupType.class_, name="1반", grade=1, home_room_id=1),
                 Roster(id=1, email="teacher@bssm.hs.kr", name="교사", kind=RosterKind.teacher),
                 Teacher(id=1, name="허수진"),
-                Teacher(id=2, name="김하늘"),
+                Teacher(id=2, name="김하늘", roster_id=1),
                 BaseSlot(
                     id=1,
                     term_id=1,
@@ -181,6 +181,7 @@ def test_login_state_controls_names(reader: TestClient, monkeypatch: pytest.Monk
     monkeypatch.setattr(
         auth.redis_client, "get", lambda key: json.dumps({"identity": identity, "user_id": 1})
     )
+    assert reader.get("/api/timetable/me").status_code == 401
     reader.cookies.set(auth.ACCESS_COOKIE, access)
     reader.cookies.set(auth.REFRESH_COOKIE, refresh_token)
     url = "/api/timetable/groups/1"
@@ -190,6 +191,19 @@ def test_login_state_controls_names(reader: TestClient, monkeypatch: pytest.Monk
     cell = reader.get(url, params=params).json()["days"][0]["cells"][0]
     assert cell["teachers"][0]["name"] == "김하늘"
     assert cell["original"]["teachers"][0]["name"] == "허수진"
+
+    my_schedule = reader.get("/api/timetable/me", params=params)
+    assert my_schedule.status_code == 200
+    assert my_schedule.headers["Cache-Control"] == "private, no-store"
+    assert my_schedule.json()["days"][0]["cells"] == [cell]
+
+    # A changed roster link must be revalidated before returning a personal timetable.
+    with auth.SessionLocal.begin() as db:
+        db.add(Roster(id=2, email="other@bssm.hs.kr", name="다른 교사", kind=RosterKind.teacher))
+        db.flush()
+        db.execute(text("UPDATE users SET roster_id = 2 WHERE id = 1"))
+        db.get(Teacher, 1).roster_id = 2
+    assert reader.get("/api/timetable/me", params=params).status_code == 403
 
     identity.pop("subject")
     assert reader.get("/api/auth/me").status_code == 401

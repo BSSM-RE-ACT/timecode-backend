@@ -126,54 +126,6 @@
               ],
               "title": "Error"
             }
-          },
-          {
-            "name": "google_oauth_state",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Google Oauth State"
-            }
-          },
-          {
-            "name": "timecode_refresh",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Timecode Refresh"
-            }
-          },
-          {
-            "name": "timecode_consent",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Timecode Consent"
-            }
           }
         ],
         "responses": {
@@ -202,40 +154,12 @@
       "post": {
         "summary": "Refresh",
         "operationId": "refresh_api_auth_refresh_post",
-        "parameters": [
-          {
-            "name": "timecode_refresh",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Timecode Refresh"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
               }
             }
           }
@@ -246,40 +170,6 @@
       "post": {
         "summary": "Logout",
         "operationId": "logout_api_auth_logout_post",
-        "parameters": [
-          {
-            "name": "timecode_refresh",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Timecode Refresh"
-            }
-          },
-          {
-            "name": "timecode_consent",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Timecode Consent"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -288,51 +178,42 @@
                 "schema": {}
               }
             }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
           }
         }
       }
     },
     "/api/auth/consent": {
+      "get": {
+        "summary": "Consent Status",
+        "operationId": "consent_status_api_auth_consent_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "동의 세션이 없거나 만료됨"
+          }
+        }
+      },
       "post": {
         "summary": "Consent",
         "operationId": "consent_api_auth_consent_post",
-        "parameters": [
-          {
-            "name": "timecode_consent",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Timecode Consent"
-            }
-          }
-        ],
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Body_consent_api_auth_consent_post"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -360,10 +241,42 @@
       "get": {
         "summary": "Info",
         "operationId": "info_api_auth_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/auth/google": {
+      "get": {
+        "summary": "Google",
+        "operationId": "google_api_admin_auth_google_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/auth/google/callback": {
+      "get": {
+        "summary": "Google Callback",
+        "operationId": "google_callback_api_admin_auth_google_callback_get",
         "parameters": [
           {
-            "name": "timecode_access",
-            "in": "cookie",
+            "name": "code",
+            "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
@@ -374,12 +287,12 @@
                   "type": "null"
                 }
               ],
-              "title": "Timecode Access"
+              "title": "Code"
             }
           },
           {
-            "name": "timecode_refresh",
-            "in": "cookie",
+            "name": "state",
+            "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
@@ -390,7 +303,23 @@
                   "type": "null"
                 }
               ],
-              "title": "Timecode Refresh"
+              "title": "State"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Error"
             }
           }
         ],
@@ -410,6 +339,109 @@
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/auth/refresh": {
+      "post": {
+        "summary": "Refresh",
+        "operationId": "refresh_api_admin_auth_refresh_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/auth/logout": {
+      "post": {
+        "summary": "Logout",
+        "operationId": "logout_api_admin_auth_logout_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/auth/consent": {
+      "get": {
+        "summary": "Consent Status",
+        "operationId": "consent_status_api_admin_auth_consent_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "동의 세션이 없거나 만료됨"
+          }
+        }
+      },
+      "post": {
+        "summary": "Consent",
+        "operationId": "consent_api_admin_auth_consent_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_consent_api_admin_auth_consent_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/auth/me": {
+      "get": {
+        "summary": "Info",
+        "operationId": "info_api_admin_auth_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
               }
             }
           }
@@ -956,6 +988,86 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/timetable/me": {
+      "get": {
+        "tags": [
+          "timetable"
+        ],
+        "summary": "My Timetable",
+        "operationId": "my_timetable_api_timetable_me_get",
+        "parameters": [
+          {
+            "name": "week",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "조회할 주의 월요일",
+              "title": "Week"
+            },
+            "description": "조회할 주의 월요일"
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "하루치 조회 날짜",
+              "title": "Date"
+            },
+            "description": "하루치 조회 날짜"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimetableRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "교직원 로그인 필요"
+          },
+          "403": {
+            "description": "연결된 교사 계정 없음"
+          },
+          "409": {
+            "description": "명단에 교사 기록이 중복 연결됨"
           },
           "422": {
             "description": "Validation Error",
@@ -1574,6 +1686,19 @@
         "title": "BaseSlotUpdate",
         "description": "보낸 필드만 바뀐다. group_ids·teacher_ids를 보내면 통째로 교체."
       },
+      "Body_consent_api_admin_auth_consent_post": {
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "title": "Accepted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accepted"
+        ],
+        "title": "Body_consent_api_admin_auth_consent_post"
+      },
       "Body_consent_api_auth_consent_post": {
         "properties": {
           "accepted": {
@@ -2027,6 +2152,19 @@
         ],
         "title": "ChangeUpdate",
         "description": "보낸 필드만 바뀐다."
+      },
+      "ConsentStatus": {
+        "properties": {
+          "consent_required": {
+            "type": "boolean",
+            "title": "Consent Required"
+          }
+        },
+        "type": "object",
+        "required": [
+          "consent_required"
+        ],
+        "title": "ConsentStatus"
       },
       "HTTPValidationError": {
         "properties": {
