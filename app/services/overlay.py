@@ -4,10 +4,9 @@ DB를 만지지 않는 순수 함수만 둔다. 조회는 호출하는 쪽에서
 
 우선순위 (위가 이김)
 1. 공휴일·방학이면 수업 없음 → 빈 목록
-2. 변경(Change). 한 칸에 여러 건이 걸리면 좁은 것부터 나중에 덮어써서 좁은 게 이긴다.
-     scope:  teacher·group  >  all
-     교시:   특정 교시      >  종일(period_number 없음)
-     같으면 id가 큰(나중에 등록한) 것
+2. 변경(Change). 한 칸에 여러 건이 걸리면 약한 것부터 적용하고 센 것이 나중에 덮어쓴다.
+     scope:  all  >  teacher  >  group   (명세 4장. 전교 행사가 반·교사 변경을 이긴다)
+     같은 scope 안에서: 특정 교시 > 종일(period_number 없음) → id가 큰(나중에 등록한) 것
 3. 기본 시간표(BaseSlot). 같은 (교시, 그룹)에 기간이 겹치는 칸이 여럿이면
    effective_from이 늦은 것 → id가 큰 것
 """
@@ -127,11 +126,14 @@ def base_cells(slots: Iterable[SlotLike], date: dt.date) -> dict[tuple[int, int]
 
 
 # ---------- 2단계: 변경 ----------
+# 명세 4장 적용 우선순위: all > teacher > group (클수록 나중에 적용돼 이긴다)
+_SCOPE_RANK = {ChangeScope.group: 0, ChangeScope.teacher: 1, ChangeScope.all: 2}
+
+
 def _priority(change: ChangeLike) -> tuple[int, int, int]:
     """작을수록 먼저 적용 → 나중에 적용된(=큰) 쪽이 최종 결과가 된다."""
-    narrow_scope = 0 if change.scope == ChangeScope.all else 1
     narrow_period = 0 if change.period_number is None else 1
-    return (narrow_scope, narrow_period, change.id)
+    return (_SCOPE_RANK[change.scope], narrow_period, change.id)
 
 
 def _matches(change: ChangeLike, cell: Cell, parents: Mapping[int, Iterable[int]]) -> bool:
