@@ -67,6 +67,7 @@ class Slot:
     subject_id: int
     teacher_ids: tuple[int, ...]
     room_id: int | None
+    use_home_room: bool = False
 
 
 @dataclass(frozen=True)
@@ -270,6 +271,7 @@ def validate_xlsx(upload: BinaryIO, references: References, *, max_period: int =
             subject_id,
             tuple(teacher_ids),
             room_id,
+            use_home_room=not room,
         )
         class_key = (slot.term_id, slot.group_id)
         if start_dates.setdefault(class_key, slot.effective_from) != slot.effective_from:

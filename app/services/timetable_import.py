@@ -9,6 +9,7 @@ from typing import BinaryIO, Literal
 from sqlalchemy import Table, delete, insert, select, text, update
 from sqlalchemy.engine import Connection, Engine
 
+from app.models.tables import Group
 from app.services.timetable_xlsx import Issue, References, Slot, Validation, validate_xlsx
 
 
@@ -65,7 +66,17 @@ def conflicting_slot(
 
     if slot.room_id is not None:
         room_conflict = connection.scalar(
-            active_slots.where(base.c.room_id == slot.room_id).limit(1)
+            active_slots.where(
+                (base.c.room_id == slot.room_id)
+                | (
+                    base.c.room_id.is_(None)
+                    & base.c.id.in_(
+                        select(group.c.slot_id)
+                        .join(Group, Group.id == group.c.group_id)
+                        .where(Group.home_room_id == slot.room_id)
+                    )
+                )
+            ).limit(1)
         )
         if room_conflict is not None:
             return "H", room_conflict
@@ -87,7 +98,7 @@ def insert_slot(
         "weekday": slot.weekday,
         "period_number": slot.period_number,
         "subject_id": slot.subject_id,
-        "room_id": slot.room_id,
+        "room_id": None if slot.use_home_room else slot.room_id,
         "effective_from": slot.effective_from,
         "effective_to": None,
     }
