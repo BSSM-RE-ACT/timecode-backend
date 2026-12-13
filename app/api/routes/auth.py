@@ -33,11 +33,15 @@ REFRESH_COOKIE = "timecode_refresh"
 CONSENT_COOKIE = "timecode_consent"
 JWT_HEADER = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
 ROTATE_SESSION = """
-if redis.call('EXISTS', KEYS[1]) == 0 then
-    return 0
+local old = redis.call('GET', KEYS[1])
+if not old then return 0 end
+if KEYS[1] == KEYS[2] then
+    local fingerprint = cjson.decode(old).refresh_hash
+    if fingerprint and fingerprint ~= ARGV[3] then return 0 end
+else
+    redis.call('DEL', KEYS[1])
 end
 redis.call('SET', KEYS[2], ARGV[1], 'EX', ARGV[2])
-redis.call('DEL', KEYS[1])
 return 1
 """
 
@@ -332,6 +336,17 @@ def session_key(kind: str, token: str | None, audience: Audience = "app") -> str
     return f"{prefix}:{kind}:{digest}"
 
 
+def storage_key(kind: str, token: str, audience: Audience) -> str:
+    # Legacy opaque tokens use their hash as both session id and family id.
+    if kind == "refresh" and token.count(".") == 2:
+        family, nonce, signature = token.split(".")
+        expected = jwt_signature(f"refresh.{audience}.{family}.{nonce}")
+        if hmac.compare_digest(signature.encode(), expected.encode()):
+            prefix = "auth:admin" if audience == "admin" else "auth"
+            return f"{prefix}:refresh:{family}"
+    return session_key(kind, token, audience)
+
+
 def store_session(
     kind: str,
     value: dict,
@@ -339,13 +354,26 @@ def store_session(
     *,
     audience: Audience = "app",
     replace_key: str | None = None,
+    previous_refresh: str | None = None,
 ) -> str:
     token = secrets.token_urlsafe(32)
     try:
         key = session_key(kind, token, audience)
+        expected_hash = ""
+        if previous_refresh:
+            key = storage_key("refresh", previous_refresh, audience)
+            replace_key = key
+            family = key.rsplit(":", 1)[1]
+            signature = jwt_signature(f"refresh.{audience}.{family}.{token}")
+            token = f"{family}.{token}.{signature}"
+            expected_hash = hashlib.sha256(previous_refresh.encode()).hexdigest()
+        if kind == "refresh":
+            value = {**value, "refresh_hash": hashlib.sha256(token.encode()).hexdigest()}
         payload = json.dumps({**value, "aud": audience})
         if replace_key:
-            replaced = redis_client.eval(ROTATE_SESSION, 2, replace_key, key, payload, seconds)
+            replaced = redis_client.eval(
+                ROTATE_SESSION, 2, replace_key, key, payload, seconds, expected_hash
+            )
             if not replaced:
                 raise HTTPException(status_code=401, detail="로그인 세션이 이미 종료되었습니다.")
         else:
@@ -360,7 +388,7 @@ def store_session(
 def read_session(kind: str, token: str | None, audience: Audience = "app") -> dict:
     if not token:
         raise HTTPException(status_code=401, detail="로그인이 필요합니다.")
-    key = session_key(kind, token, audience)
+    key = storage_key(kind, token, audience)
     try:
         raw = redis_client.get(key)
     except RedisError as exc:
@@ -375,6 +403,14 @@ def read_session(kind: str, token: str | None, audience: Audience = "app") -> di
         raise HTTPException(status_code=401, detail="유효하지 않은 로그인 세션입니다.") from exc
     if not isinstance(session, dict) or session.get("aud", "app") != audience:
         raise HTTPException(status_code=401, detail="유효하지 않은 로그인 세션입니다.")
+    if (
+        kind == "refresh"
+        and "refresh_hash" in session
+        and not hmac.compare_digest(
+            session["refresh_hash"], hashlib.sha256(token.encode()).hexdigest()
+        )
+    ):
+        raise HTTPException(status_code=401, detail="이미 갱신된 세션입니다.")
     return session
 
 
@@ -444,6 +480,7 @@ def login_response(
     *,
     audience: Audience = "app",
     replace_key: str | None = None,
+    previous_refresh: str | None = None,
 ) -> JSONResponse:
     settings = get_settings()
     now = int(time.time())
@@ -460,6 +497,7 @@ def login_response(
         remaining,
         audience=audience,
         replace_key=replace_key,
+        previous_refresh=previous_refresh,
     )
     # Bind the access token to a hash of the session ID without embedding the refresh secret.
     access_token = issue_access(
@@ -487,7 +525,7 @@ def verify_origin(request: ClientRequest, audience: Audience = "app") -> None:
 
 def browser_session_keys(request: ClientRequest, audience: Audience) -> list[str]:
     return [
-        session_key(kind, token, audience)
+        storage_key(kind, token, audience)
         for kind, name in (("refresh", REFRESH_COOKIE), ("consent", CONSENT_COOKIE))
         if (token := request_cookie(request, name, audience))
     ]
@@ -592,7 +630,7 @@ def refresh(request: ClientRequest) -> JSONResponse:
         account,
         session["deadline"],
         audience=audience,
-        replace_key=session_key("refresh", token, audience),
+        previous_refresh=token,
     )
 
 

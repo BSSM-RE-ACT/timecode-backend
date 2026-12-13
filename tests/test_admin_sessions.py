@@ -32,8 +32,11 @@ def login_services(monkeypatch):
         for key in keys:
             records.pop(key, None)
 
-    def rotate(script, count, old, new, value, seconds):
+    def rotate(script, count, old, new, value, seconds, expected_hash):
         if old not in records:
+            return 0
+        fingerprint = json.loads(records[old]).get("refresh_hash")
+        if old == new and fingerprint and fingerprint != expected_hash:
             return 0
         del records[old]
         records[new] = value
@@ -164,6 +167,10 @@ def test_admin_account_switch_retires_previous_session(login_services):
         start = client.get(f"{ADMIN}/api/admin/auth/google", follow_redirects=False)
         state = parse_qs(urlsplit(start.headers["Location"]).query)["state"][0]
 
+        before = client.cookies.get("admin_timecode_refresh")
+        assert client.post(f"{ADMIN}/api/admin/auth/refresh").status_code == 200
+        assert client.cookies.get("admin_timecode_refresh") != before
+        assert client.post(f"{ADMIN}/api/admin/auth/refresh").status_code == 200
         # On Google's return only the Lax state cookie accompanies the navigation.
         for cookie in list(client.cookies.jar):
             if cookie.name in ("admin_timecode_access", "admin_timecode_refresh"):
