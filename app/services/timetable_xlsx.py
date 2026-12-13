@@ -54,6 +54,7 @@ class References:
     subjects: Mapping[str, int]
     teachers: Mapping[str, int]
     rooms: Mapping[str, int]
+    ambiguous_teachers: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -254,7 +255,9 @@ def validate_slot_rows(rows, epoch_1904, references, *, max_period=7) -> Validat
         teacher_ids = []
         if teachers:
             names = [name.strip() for name in teachers.split(",")]
-            if any(name not in references.teachers for name in names):
+            if references.ambiguous_teachers.intersection(names):
+                add("G", "ambiguous_teacher", "동명이인이 있어 담당 교사를 구분할 수 없습니다.")
+            elif any(name not in references.teachers for name in names):
                 add("G", "teacher", "등록된 교사 이름을 입력하세요.")
             else:
                 teacher_ids = [references.teachers[name] for name in names]

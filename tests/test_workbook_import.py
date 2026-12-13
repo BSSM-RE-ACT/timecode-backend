@@ -209,6 +209,29 @@ def test_dry_run_and_commit_share_validation_and_audit(monkeypatch):
         assert response.json()["violations"][0]["code"] == "group_overlap"
         assert "ETag" not in response.headers
 
+        mixed = workbook(
+            reference_sheets={
+                "그룹": [("선택A", "선택", "1", "선택A", "1-1 교실", "")],
+                "기본시간표": [("2027-1", "2027-05-01", "화", "1", "1-1", "수학", "허수진", "")],
+            }
+        )
+        response = client.post(f"{root}/dry-run", files={"file": ("mixed.xlsx", mixed)})
+        assert any(issue["cell"] == "H2" for issue in response.json()["violations"])
+        assert "ETag" not in response.headers
+
+        ambiguous = workbook(
+            reference_sheets={
+                "교사": [("허수진", "second@bssm.hs.kr", "교사", "수학")],
+                "기본시간표": [("2027-1", "2027-05-01", "화", "1", "1-1", "수학", "허수진", "")],
+            }
+        )
+        response = client.post(f"{root}/dry-run", files={"file": ("teachers.xlsx", ambiguous)})
+        assert any(
+            issue["code"] == "ambiguous_teacher" and issue["cell"] == "G2"
+            for issue in response.json()["violations"]
+        )
+        assert "ETag" not in response.headers
+
         teachers_only = workbook(
             reference_sheets={"교사": [("수정이름", "example@bssm.hs.kr", "교사", "수학")]}
         )

@@ -181,7 +181,7 @@ def stage_references(db, content, plan, max_period, term_code):
     subjects = read_table(db, Subject, ("name",))
     rooms = read_table(db, Room, ("name",))
     roster = read_table(db, Roster, ("email",))
-    teachers = read_table(db, Teacher, ("name",))
+    teachers = read_table(db, Teacher, ("id",))
     groups = read_table(db, Group, ("code",))
     for child, parent in db.execute(select(GroupParent.group_id, GroupParent.parent_group_id)):
         plan.parents[child].add(parent)
@@ -267,20 +267,10 @@ def stage_references(db, content, plan, max_period, term_code):
                     if kind not in ("교사", "직원"):
                         issue("C", "kind", "교사 또는 직원을 입력하세요.")
                         continue
-                    identity = roster.get((email,))
-                    if (email,) in seen or name in seen:
-                        issue("B", "duplicate", "중복된 교직원 이름 또는 이메일입니다.")
+                    if email in seen:
+                        issue("B", "duplicate", "중복된 교직원 이메일입니다.")
                         continue
-                    seen.update(((email,), name))
-                    old_teacher = teachers.get((name,))
-                    if old_teacher and old_teacher["roster_id"] not in (
-                        None,
-                        (identity or {}).get("id"),
-                    ):
-                        issue(
-                            "B", "teacher_identity", "이 교사명은 다른 이메일에 연결되어 있습니다."
-                        )
-                        continue
+                    seen.add(email)
                     roster_id = plan.upsert(
                         Roster.__table__,
                         roster,
@@ -290,15 +280,17 @@ def stage_references(db, content, plan, max_period, term_code):
                         kind=RosterKind.teacher if kind == "교사" else RosterKind.staff,
                     )
                     if kind == "교사":
-                        linked = [
-                            teacher
-                            for teacher in teachers.values()
-                            if teacher["roster_id"] == roster_id
-                        ]
-                        if len(linked) > 1 or (linked and old_teacher and old_teacher != linked[0]):
-                            issue("B", "teacher_identity", "이메일에 연결된 교사를 확인하세요.")
+                        linked = [key for key, t in teachers.items() if t["roster_id"] == roster_id]
+                        if not linked:
+                            linked = [
+                                key
+                                for key, t in teachers.items()
+                                if t["roster_id"] is None and t["name"] == name
+                            ]
+                        if len(linked) > 1:
+                            issue("B", "teacher_identity", "기존 교사 명단의 연결을 확인하세요.")
                             continue
-                        key = (linked[0]["name"],) if linked else (name,)
+                        key = linked[0] if linked else ("roster", roster_id)
                         plan.upsert(
                             Teacher.__table__,
                             teachers,
@@ -309,8 +301,6 @@ def stage_references(db, content, plan, max_period, term_code):
                                 item.strip() for item in raw_subjects.split(",") if item.strip()
                             ],
                         )
-                        if key != (name,):
-                            teachers[(name,)] = teachers.pop(key)
                     continue
                 else:
                     code, kind, grade, name, room, parents = values
@@ -363,6 +353,9 @@ def stage_references(db, content, plan, max_period, term_code):
     periods_by_set = defaultdict(set)
     for set_id, number in periods:
         periods_by_set[set_id].add(number)
+    teacher_ids = defaultdict(list)
+    for teacher in teachers.values():
+        teacher_ids[teacher["name"]].append(teacher["id"])
     return References(
         terms={
             code: TermReference(
@@ -379,12 +372,13 @@ def stage_references(db, content, plan, max_period, term_code):
             if g["type"] == GroupType.class_
         },
         subjects={name: value["id"] for (name,), value in subjects.items()},
-        teachers={name: value["id"] for (name,), value in teachers.items()},
+        teachers={name: ids[0] for name, ids in teacher_ids.items() if len(ids) == 1},
+        ambiguous_teachers=frozenset(name for name, ids in teacher_ids.items() if len(ids) > 1),
         rooms={name: value["id"] for (name,), value in rooms.items()},
     )
 
 
-def check_existing(db: Session, plan: ImportPlan, references: References) -> None:
+def check_existing(db: Session, plan: ImportPlan) -> None:
     cutovers = {(slot.term_id, slot.group_id): slot.effective_from for slot in plan.slots}
     if not cutovers:
         return
@@ -402,7 +396,9 @@ def check_existing(db: Session, plan: ImportPlan, references: References) -> Non
         ):
             index[slot_id].add(value)
     home_rooms = dict(db.execute(select(Group.id, Group.home_room_id)).all())
-    home_rooms.update({group.id: group.home_room_id for group in references.classes.values()})
+    for operation in plan.writes:
+        if operation.table is Group.__table__:
+            home_rooms[operation.after["id"]] = operation.after["home_room_id"]
     old_by_cell = defaultdict(list)
     for old in old_slots:
         old_by_cell[(old.term_id, old.weekday, old.period_number)].append(old)
@@ -581,7 +577,7 @@ def plan_upload(
         validation = validate_slot_rows(base_rows, epoch, references, max_period=max_period)
         plan.issues.extend(validation.errors)
         plan.slots = validation.slots
-        check_existing(db, plan, references)
+        check_existing(db, plan)
     if not plan.issues:
         check_group_changes(db, plan)
     if not plan.issues and not plan.row_counts:

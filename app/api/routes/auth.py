@@ -253,7 +253,7 @@ def load_account(
     if user and user["email"] != email:
         raise HTTPException(status_code=401, detail="다시 로그인해야 합니다.")
 
-    roles = {role for role in (user["roles"] if user else []) if role == "admin"}
+    roles = {role for role in (user["roles"] if user else []) if role in ("admin", "super_admin")}
     if roster and roster["kind"] in ("teacher", "staff"):
         roles.add(roster["kind"])
     if is_root:
