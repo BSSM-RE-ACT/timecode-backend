@@ -1,4 +1,3 @@
-from io import BytesIO
 from typing import Annotated
 
 from fastapi import APIRouter, File, Header, Query, Response, UploadFile
@@ -10,7 +9,7 @@ from app.api.deps import DbDep, EditorDep
 from app.core.config import get_settings
 from app.services.timetable_import import ImportConflicts
 from app.services.timetable_xlsx import MAX_FILE_BYTES, Issue
-from app.services.workbook_import import StalePreview, commit_upload, plan_upload, upload_revision
+from app.services.workbook_import import StalePreview, commit_upload, preview_upload
 
 router = APIRouter(prefix="/admin/import", tags=["admin import"])
 Workbook = Annotated[UploadFile, File()]
@@ -31,11 +30,10 @@ def dry_run(
     file: Workbook, db: DbDep, editor: EditorDep, response: Response, term_code: TermCode = None
 ) -> Violations:
     content = file.file.read(MAX_FILE_BYTES + 1)
-    revision = upload_revision(db, content, term_code) if len(content) <= MAX_FILE_BYTES else None
-    plan = plan_upload(db, BytesIO(content), get_settings().max_period, term_code)
-    if not plan.issues and revision:
+    issues, revision = preview_upload(db, content, get_settings().max_period, term_code)
+    if revision:
         response.headers["ETag"] = f'"{revision}"'
-    return Violations(violations=plan.issues)
+    return Violations(violations=issues)
 
 
 @router.post(

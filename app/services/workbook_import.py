@@ -174,7 +174,7 @@ def parse_time(cell):
     return parsed
 
 
-def stage_references(db, content, plan, max_period, term_code):
+def stage_references(db, content, plan, max_period, term_code, *, source=WriteSource.web):
     terms = read_table(db, Term, ("code",))
     sets = read_table(db, PeriodSet, ("term_id", "name"))
     periods = read_table(db, Period, ("period_set_id", "number"))
@@ -355,7 +355,8 @@ def stage_references(db, content, plan, max_period, term_code):
         periods_by_set[set_id].add(number)
     teacher_ids = defaultdict(list)
     for teacher in teachers.values():
-        teacher_ids[teacher["name"]].append(teacher["id"])
+        key = f"T{teacher['id']}" if source == WriteSource.mcp else teacher["name"]
+        teacher_ids[key].append(teacher["id"])
     return References(
         terms={
             code: TermReference(
@@ -546,8 +547,26 @@ class StalePreview(Exception):
     pass
 
 
+def preview_upload(
+    db: Session,
+    content: bytes,
+    max_period: int,
+    term_code: str | None,
+    *,
+    source: WriteSource = WriteSource.web,
+):
+    revision = upload_revision(db, content, term_code) if len(content) <= MAX_FILE_BYTES else None
+    plan = plan_upload(db, BytesIO(content), max_period, term_code, source=source)
+    return plan.issues, revision if not plan.issues else None
+
+
 def plan_upload(
-    db: Session, upload: BinaryIO, max_period: int, term_code: str | None
+    db: Session,
+    upload: BinaryIO,
+    max_period: int,
+    term_code: str | None,
+    *,
+    source: WriteSource = WriteSource.web,
 ) -> ImportPlan:
     plan = ImportPlan()
     content = upload.read(MAX_FILE_BYTES + 1)
@@ -571,7 +590,7 @@ def plan_upload(
     codes = {cells.get("A", ("", ""))[1] for row, cells in base_rows.items() if row > 1}
     if term_code is None and len(codes - {""}) == 1:
         term_code = next(iter(codes - {""}))
-    references = stage_references(db, content, plan, max_period, term_code)
+    references = stage_references(db, content, plan, max_period, term_code, source=source)
     if any(row > 1 for row in base_rows):
         plan.row_counts[SHEET] = len(base_rows) - int(1 in base_rows)
         validation = validate_slot_rows(base_rows, epoch, references, max_period=max_period)
@@ -683,6 +702,7 @@ def commit_upload(
     max_period: int,
     term_code: str | None,
     preview_revision: str,
+    source: WriteSource = WriteSource.web,
 ):
     content = upload.read(MAX_FILE_BYTES + 1)
     if len(content) > MAX_FILE_BYTES:
@@ -698,12 +718,12 @@ def commit_upload(
             )
         if upload_revision(db, content, term_code) != preview_revision:
             raise StalePreview
-        plan = plan_upload(db, BytesIO(content), max_period, term_code)
+        plan = plan_upload(db, BytesIO(content), max_period, term_code, source=source)
         if plan.issues:
             raise ImportConflicts(tuple(plan.issues))
         batch = ImportBatch(
             user_id=user_id,
-            source=WriteSource.web,
+            source=source,
             sheets=list(plan.row_counts),
             row_counts=plan.row_counts,
         )
