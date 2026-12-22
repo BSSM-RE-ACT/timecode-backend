@@ -10,10 +10,12 @@ from sqlalchemy.orm import Session
 from app.models.tables import (
     AcademicEvent,
     Change,
+    DaySchedule,
     EventKind,
     Group,
     GroupParent,
     Holiday,
+    Period,
     SlotLock,
     Term,
 )
@@ -32,6 +34,7 @@ class Schedule:
 
     slots: dict[dt.date, list[BaseSlotRead]] = field(default_factory=dict)
     changes: dict[dt.date, list[Change]] = field(default_factory=lambda: defaultdict(list))
+    periods: dict[dt.date, set[int]] = field(default_factory=dict)  # 교시표를 따로 정한 날만
     parents: dict[int, set[int]] = field(default_factory=lambda: defaultdict(set))
     home_rooms: dict[int, int | None] = field(default_factory=dict)
     locks: list[SlotLock] = field(default_factory=list)
@@ -40,17 +43,23 @@ class Schedule:
     def is_off(self, day: dt.date) -> bool:
         return day not in self.slots
 
+    def has_period(self, day: dt.date, period: int) -> bool:
+        """단축·시험 등 그날 교시표에 없는 교시는 수업이 없다 (명세 4장)."""
+        return day not in self.periods or period in self.periods[day]
+
     def base(self, day: dt.date) -> dict[tuple[int, int], Cell]:
-        return base_cells(self.slots.get(day, []), day)
+        cells = base_cells(self.slots.get(day, []), day)
+        return {k: c for k, c in cells.items() if self.has_period(day, c.period_number)}
 
     def cells(self, day: dt.date) -> list[Cell]:
-        return resolve_day(
+        cells = resolve_day(
             day,
             self.slots.get(day, []),
             self.changes.get(day, []),
             parents=self.parents,
             day_off=self.is_off(day),
         )
+        return [c for c in cells if self.has_period(day, c.period_number)]
 
     def room(self, cell: Cell) -> int | None:
         """칸에 교실이 비어 있으면 그룹 홈교실."""
@@ -84,6 +93,13 @@ def load_schedule(db: Session, start: dt.date, end: dt.date) -> Schedule:
         term = next((t for t in terms if t.start_date <= day <= t.end_date), None)
         if term is not None:
             s.slots[day] = term_slots[term.id]
+
+    for day, number in db.execute(
+        select(DaySchedule.date, Period.number)
+        .join(Period, Period.period_set_id == DaySchedule.period_set_id)
+        .where(DaySchedule.date.between(start, end))
+    ):
+        s.periods.setdefault(day, set()).add(number)
 
     for change in db.scalars(
         select(Change).where(Change.date.between(start, end)).order_by(Change.id)

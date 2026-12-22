@@ -10,7 +10,18 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_viewer
 from app.main import app
-from app.models.tables import Change, ChangeLog, Group, GroupParent, GroupType, Holiday, SlotLock
+from app.models.tables import (
+    Change,
+    ChangeLog,
+    DaySchedule,
+    Group,
+    GroupParent,
+    GroupType,
+    Holiday,
+    Period,
+    PeriodSet,
+    SlotLock,
+)
 from tests.test_conflicts import MON, URL, add_slot, change, slots  # noqa: F401
 
 COMPARE = "/api/timetable/compare"
@@ -190,6 +201,27 @@ def test_compare_includes_split_groups(
 )
 def test_date_range(anon: TestClient, params: dict[str, str], status: int) -> None:
     assert anon.get(COMPARE, params=params).status_code == status
+
+
+def test_period_not_in_day_schedule(
+    client: TestClient,
+    slots: SimpleNamespace,  # noqa: F811
+    db: Session,
+) -> None:
+    """단축수업 날 교시표에 없는 교시는 수업이 없는 것으로 본다."""
+    short = PeriodSet(term_id=slots.term.id, name="단축")
+    db.add(short)
+    db.flush()
+    times = {"start_time": dt.time(9), "end_time": dt.time(9, 30)}
+    db.add(Period(period_set_id=short.id, number=1, **times))
+    db.add(DaySchedule(date=MON, period_set_id=short.id))
+    db.commit()
+    post(client, type="cancel", period=1, group_id=slots.g1.id)
+    ignored = post(client, type="cancel", period=2, group_id=slots.g1.id)
+    diffs = client.get(COMPARE, params=WEEK).json()
+    assert [d["period_number"] for d in diffs] == [1]
+    warned = client.get(WARN, params=WEEK).json()
+    assert [(w["code"], w["change_ids"]) for w in warned] == [("no_effect", [ignored])]
 
 
 # ---------- 비로그인 memo ----------
