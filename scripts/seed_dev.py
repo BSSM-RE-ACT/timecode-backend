@@ -2,7 +2,7 @@
 
     docker compose up -d db && uv run alembic upgrade head
     uv run python scripts/seed_dev.py            # 빈 DB에 넣기
-    uv run python scripts/seed_dev.py --reset    # 모든 테이블 비우고 다시 넣기 (local/test만)
+    uv run python scripts/seed_dev.py --reset    # 모든 테이블 비우고 다시 넣기 (로컬 DB만)
     uv run python scripts/seed_dev.py --clear    # 비우기만 (pytest는 빈 DB를 가정하니 테스트 전에)
     uv run python scripts/seed_dev.py --export-mock \
         ../timecode-frontend/packages/api/mocks/data/sample-timetable.json
@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from sqlalchemy import select, text  # noqa: E402
+from sqlalchemy import make_url, select, text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from app.core.config import get_settings  # noqa: E402
@@ -55,8 +55,19 @@ from app.services import base_slot as slot_service  # noqa: E402
 from app.services import change as change_service  # noqa: E402
 from app.services.overlay import CellStatus, base_cells, resolve_day  # noqa: E402
 
-
 # ---------- DB ----------
+LOCAL_DB_HOSTS = {"localhost", "127.0.0.1", "::1", "db"}  # db = docker compose 서비스 이름
+
+
+def ensure_local(env: str, database_url: str) -> None:
+    """실제 시간표가 든 공용 개발 DB를 비우지 않도록 내 컴퓨터의 DB에서만 허용한다."""
+    if env not in ("local", "test"):
+        raise SystemExit("샘플 데이터는 ENV=local/test 에서만 넣을 수 있습니다.")
+    host = make_url(database_url).host
+    if host not in LOCAL_DB_HOSTS:
+        raise SystemExit(f"샘플 데이터는 로컬 DB에만 넣을 수 있습니다. (지금 DB: {host})")
+
+
 def reset(db: Session) -> None:
     tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
     db.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
@@ -257,8 +268,8 @@ def main() -> None:
         print(f"wrote {args.export_mock}")
         return
 
-    if get_settings().env not in ("local", "test"):
-        raise SystemExit("샘플 데이터는 ENV=local/test 에서만 넣을 수 있습니다.")
+    settings = get_settings()
+    ensure_local(settings.env, settings.database_url)
     from app.core.db import SessionLocal
 
     with SessionLocal() as db:

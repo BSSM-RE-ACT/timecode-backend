@@ -82,6 +82,16 @@ def test_export_mock_hides_names_and_memo() -> None:
     assert len(g2) == 7
 
 
+def test_ensure_local_blocks_shared_db() -> None:
+    url = "postgresql+psycopg://u:p@{}:5432/timecode"
+    seed_dev.ensure_local("local", url.format("localhost"))
+    seed_dev.ensure_local("test", url.format("db"))
+    with pytest.raises(SystemExit):
+        seed_dev.ensure_local("local", url.format("192.0.2.10"))
+    with pytest.raises(SystemExit):
+        seed_dev.ensure_local("dev", url.format("localhost"))
+
+
 def test_seed_into_db_without_conflicts(db: Session) -> None:
     if db.scalar(select(Term).where(Term.code == TERM_CODE)) is not None:
         pytest.skip("DB에 이미 샘플이 있음 (scripts/seed_dev.py --clear 후 다시)")
