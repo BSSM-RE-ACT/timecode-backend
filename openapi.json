@@ -973,6 +973,136 @@
         }
       }
     },
+    "/api/free/teachers": {
+      "get": {
+        "tags": [
+          "free"
+        ],
+        "summary": "Free Teachers",
+        "description": "교시별 공강 교사 (보강 배정용). 출장 등 교사 단위 변경이 걸린 교사는 뺀다. 관리자만.",
+        "operationId": "free_teachers_api_free_teachers_get",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Date"
+            }
+          },
+          {
+            "name": "period_number",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 7,
+                  "minimum": 1,
+                  "description": "교시"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "비면 그날 모든 교시",
+              "title": "Period Number"
+            },
+            "description": "비면 그날 모든 교시"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreeTeachersRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/free/rooms": {
+      "get": {
+        "tags": [
+          "free"
+        ],
+        "summary": "Free Rooms",
+        "description": "교시별 빈 특별실. 관리자만.",
+        "operationId": "free_rooms_api_free_rooms_get",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Date"
+            }
+          },
+          {
+            "name": "period_number",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 7,
+                  "minimum": 1,
+                  "description": "교시"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "비면 그날 모든 교시",
+              "title": "Period Number"
+            },
+            "description": "비면 그날 모든 교시"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreeRoomsRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/timetable/compare": {
       "get": {
         "tags": [
@@ -2425,6 +2555,155 @@
         ],
         "title": "ConflictResponse",
         "description": "409 응답. 동시 수정 등 다른 409에는 conflicts가 없다."
+      },
+      "FreeRoom": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "FreeRoom"
+      },
+      "FreeRoomPeriod": {
+        "properties": {
+          "period_number": {
+            "type": "integer",
+            "title": "Period Number"
+          },
+          "rooms": {
+            "items": {
+              "$ref": "#/components/schemas/FreeRoom"
+            },
+            "type": "array",
+            "title": "Rooms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period_number",
+          "rooms"
+        ],
+        "title": "FreeRoomPeriod"
+      },
+      "FreeRoomsRead": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "day_off": {
+            "type": "boolean",
+            "title": "Day Off",
+            "description": "공휴일·방학·학기 밖이면 true이고 periods는 비어 있다"
+          },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/FreeRoomPeriod"
+            },
+            "type": "array",
+            "title": "Periods"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "day_off",
+          "periods"
+        ],
+        "title": "FreeRoomsRead"
+      },
+      "FreeTeacher": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "subjects": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Subjects",
+            "description": "담당 과목"
+          },
+          "day_hours": {
+            "type": "integer",
+            "title": "Day Hours",
+            "description": "그날 전체 수업 시수. 적은 순으로 정렬"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "subjects",
+          "day_hours"
+        ],
+        "title": "FreeTeacher"
+      },
+      "FreeTeacherPeriod": {
+        "properties": {
+          "period_number": {
+            "type": "integer",
+            "title": "Period Number"
+          },
+          "teachers": {
+            "items": {
+              "$ref": "#/components/schemas/FreeTeacher"
+            },
+            "type": "array",
+            "title": "Teachers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period_number",
+          "teachers"
+        ],
+        "title": "FreeTeacherPeriod"
+      },
+      "FreeTeachersRead": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "day_off": {
+            "type": "boolean",
+            "title": "Day Off",
+            "description": "공휴일·방학·학기 밖이면 true이고 periods는 비어 있다"
+          },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/FreeTeacherPeriod"
+            },
+            "type": "array",
+            "title": "Periods"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "day_off",
+          "periods"
+        ],
+        "title": "FreeTeachersRead"
       },
       "HTTPValidationError": {
         "properties": {
