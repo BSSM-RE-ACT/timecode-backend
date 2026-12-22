@@ -2,7 +2,7 @@
 
 import datetime as dt
 import uuid
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
@@ -19,7 +19,14 @@ from app.schemas.change import (
     ChangeValidation,
 )
 from app.schemas.issue import IssueRead, Severity
-from app.services.common import ConflictError, InvalidError, NotFoundError, flush, write_log
+from app.services.common import (
+    ConflictError,
+    InvalidError,
+    NotFoundError,
+    ServiceError,
+    flush,
+    write_log,
+)
 from app.services.conflict import Issue, find_issues, new_issues, with_names
 from app.services.schedule import load_schedule
 
@@ -39,7 +46,7 @@ def _check(c: Change) -> None:
         raise InvalidError("교실변경(room)이면 room_id가 필요합니다")
 
 
-def _lock_days(db: Session, days: Iterable[dt.date]) -> None:
+def lock_days(db: Session, days: Iterable[dt.date]) -> None:
     """같은 날짜의 등록을 한 줄로 세운다. 동시에 검증을 통과해 겹치는 걸 막는다."""
     for day in sorted(days):
         db.execute(select(func.pg_advisory_xact_lock(_LOCK_CLASS, day.toordinal())))
@@ -142,7 +149,7 @@ def _add(
         swaps[0].swap_pair_id = swaps[1].swap_pair_id = uuid.uuid4()
 
     days = {c.date for c in changes}
-    _lock_days(db, days)
+    lock_days(db, days)
     before = _find(db, days)
     db.add_all(changes)
     flush(db)
@@ -150,10 +157,25 @@ def _add(
     return changes, conflicts, warnings
 
 
-def create_changes(db: Session, items: list[ChangeCreate], user_id: int) -> ChangeBatchRead:
-    """여러 건을 한꺼번에 등록. 하나라도 충돌하면 전부 취소."""
+def create_changes(
+    db: Session,
+    items: list[ChangeCreate],
+    user_id: int,
+    *,
+    verify: Callable[[], None] | None = None,
+) -> ChangeBatchRead:
+    """여러 건을 한꺼번에 등록. 하나라도 충돌하면 전부 취소.
+
+    verify: 충돌 검증 뒤 커밋 전에 부르는 추가 검사. ServiceError를 내면 전부 취소.
+    """
     changes, conflicts, warnings = _add(db, items, user_id)
     _reject(db, conflicts)
+    if verify is not None:
+        try:
+            verify()
+        except ServiceError:
+            db.rollback()
+            raise
     reads = [ChangeRead.model_validate(c) for c in changes]
     for after in reads:
         write_log(
@@ -183,7 +205,7 @@ def update_change(db: Session, change_id: int, data: ChangeUpdate, user_id: int)
         raise ConflictError("다른 사람이 먼저 수정했습니다. 새로고침 후 다시 시도하세요")
     before = ChangeRead.model_validate(change)
     day = data.date or change.date
-    _lock_days(db, [day])
+    lock_days(db, [day])
     issues = _find(db, [day])
 
     for key, value in data.model_dump(exclude_unset=True, exclude={"version"}).items():

@@ -754,6 +754,58 @@
         }
       }
     },
+    "/api/changes/swap": {
+      "post": {
+        "tags": [
+          "changes"
+        ],
+        "summary": "Swap",
+        "description": "드래그 교체. 두 칸의 수업을 맞바꾸거나, 빈 칸이면 옮긴다. 하나를 지우면 짝도 지워진다.",
+        "operationId": "swap_api_changes_swap_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CellSwap"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeBatchRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "시간표 충돌 또는 동시 수정",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/changes/validate": {
       "post": {
         "tags": [
@@ -779,6 +831,131 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ChangeValidation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/timetable/board": {
+      "get": {
+        "tags": [
+          "board"
+        ],
+        "summary": "Board",
+        "description": "3단 보기용 한 주(월~금) 전체 시간표. 관리자만.",
+        "operationId": "board_api_timetable_board_get",
+        "parameters": [
+          {
+            "name": "week",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "그 주 월요일. 비면 이번 주",
+              "title": "Week"
+            },
+            "description": "그 주 월요일. 비면 이번 주"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/stats/hours": {
+      "get": {
+        "tags": [
+          "board"
+        ],
+        "summary": "Hours",
+        "description": "교사별 시수와 보강 횟수. 관리자만.",
+        "operationId": "hours_api_stats_hours_get",
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "비면 오늘",
+              "title": "Date From"
+            },
+            "description": "비면 오늘"
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "비면 date_from부터 7일. 최대 200일",
+              "title": "Date To"
+            },
+            "description": "비면 date_from부터 7일. 최대 200일"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoursRead"
                 }
               }
             }
@@ -1293,6 +1470,272 @@
         "title": "BaseSlotUpdate",
         "description": "보낸 필드만 바뀐다. group_ids·teacher_ids를 보내면 통째로 교체."
       },
+      "BoardCell": {
+        "properties": {
+          "subject_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Id"
+          },
+          "teacher_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Teacher Ids"
+          },
+          "room_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Id"
+          },
+          "period_number": {
+            "type": "integer",
+            "title": "Period Number"
+          },
+          "group_id": {
+            "type": "integer",
+            "title": "Group Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CellStatus"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LessonRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "기본 시간표의 수업. 원래 없던 수업이면 null"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked",
+            "description": "고정된 칸이라 바꿀 수 없음"
+          },
+          "change_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Change Ids"
+          },
+          "memo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "subject_id",
+          "teacher_ids",
+          "room_id",
+          "period_number",
+          "group_id",
+          "status",
+          "base",
+          "locked",
+          "change_ids",
+          "memo"
+        ],
+        "title": "BoardCell",
+        "description": "수업 한 칸. 휴강·행사여도 원래 수업 내용이 남아 있으니 status를 확인한다."
+      },
+      "BoardDay": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "day_off": {
+            "type": "boolean",
+            "title": "Day Off",
+            "description": "공휴일·방학·학기 밖"
+          },
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/BoardCell"
+            },
+            "type": "array",
+            "title": "Cells"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "day_off",
+          "cells"
+        ],
+        "title": "BoardDay"
+      },
+      "BoardGroup": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "grade": {
+            "type": "integer",
+            "title": "Grade"
+          },
+          "parent_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Parent Ids",
+            "description": "분반·이동수업이면 소속 반"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "grade",
+          "parent_ids"
+        ],
+        "title": "BoardGroup"
+      },
+      "BoardRead": {
+        "properties": {
+          "teachers": {
+            "items": {
+              "$ref": "#/components/schemas/BoardTeacher"
+            },
+            "type": "array",
+            "title": "Teachers"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/BoardGroup"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "rooms": {
+            "items": {
+              "$ref": "#/components/schemas/BoardRoom"
+            },
+            "type": "array",
+            "title": "Rooms"
+          },
+          "subjects": {
+            "items": {
+              "$ref": "#/components/schemas/BoardSubject"
+            },
+            "type": "array",
+            "title": "Subjects"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/BoardDay"
+            },
+            "type": "array",
+            "title": "Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "teachers",
+          "groups",
+          "rooms",
+          "subjects",
+          "days"
+        ],
+        "title": "BoardRead",
+        "description": "칸에는 id만 있고 이름은 teachers·groups·rooms·subjects에서 찾는다."
+      },
+      "BoardRoom": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "is_special": {
+            "type": "boolean",
+            "title": "Is Special"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "is_special"
+        ],
+        "title": "BoardRoom"
+      },
+      "BoardSubject": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "BoardSubject"
+      },
+      "BoardTeacher": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "BoardTeacher"
+      },
       "CellDiff": {
         "properties": {
           "date": {
@@ -1365,6 +1808,34 @@
         "title": "CellDiff",
         "description": "기본 시간표와 달라진 칸 하나."
       },
+      "CellRef": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "period_number": {
+            "type": "integer",
+            "maximum": 7.0,
+            "minimum": 1.0,
+            "title": "Period Number",
+            "description": "교시"
+          },
+          "group_id": {
+            "type": "integer",
+            "title": "Group Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "period_number",
+          "group_id"
+        ],
+        "title": "CellRef",
+        "description": "그날 시간표의 한 칸."
+      },
       "CellStatus": {
         "type": "string",
         "enum": [
@@ -1374,6 +1845,35 @@
           "event"
         ],
         "title": "CellStatus"
+      },
+      "CellSwap": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/CellRef",
+            "description": "끌어온 칸"
+          },
+          "target": {
+            "$ref": "#/components/schemas/CellRef",
+            "description": "놓은 칸. 비어 있으면 그 자리로 옮긴다"
+          },
+          "memo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "title": "CellSwap"
       },
       "ChangeBatch": {
         "properties": {
@@ -1939,6 +2439,34 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "HoursRead": {
+        "properties": {
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Date To"
+          },
+          "teachers": {
+            "items": {
+              "$ref": "#/components/schemas/TeacherHours"
+            },
+            "type": "array",
+            "title": "Teachers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date_from",
+          "date_to",
+          "teachers"
+        ],
+        "title": "HoursRead"
+      },
       "IssueCode": {
         "type": "string",
         "enum": [
@@ -2077,6 +2605,55 @@
           "warning"
         ],
         "title": "Severity"
+      },
+      "TeacherHours": {
+        "properties": {
+          "teacher_id": {
+            "type": "integer",
+            "title": "Teacher Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "base": {
+            "type": "integer",
+            "title": "Base",
+            "description": "기본 시간표 시수"
+          },
+          "actual": {
+            "type": "integer",
+            "title": "Actual",
+            "description": "변경까지 반영한 실제 시수"
+          },
+          "substituted": {
+            "type": "integer",
+            "title": "Substituted",
+            "description": "다른 교사 대신 보강한 시수"
+          },
+          "covered": {
+            "type": "integer",
+            "title": "Covered",
+            "description": "다른 교사가 대신 보강해 준 시수"
+          },
+          "cancelled": {
+            "type": "integer",
+            "title": "Cancelled",
+            "description": "휴강·행사로 빠진 시수"
+          }
+        },
+        "type": "object",
+        "required": [
+          "teacher_id",
+          "name",
+          "base",
+          "actual",
+          "substituted",
+          "covered",
+          "cancelled"
+        ],
+        "title": "TeacherHours",
+        "description": "시수. 합반은 1시간으로 센다."
       },
       "ValidationError": {
         "properties": {
