@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_viewer
+from app.main import app
 from app.models.tables import Change, ChangeLog, Group, GroupParent, GroupType, Holiday, SlotLock
 from tests.test_conflicts import MON, URL, add_slot, change, slots  # noqa: F401
 
@@ -188,3 +190,19 @@ def test_compare_includes_split_groups(
 )
 def test_date_range(anon: TestClient, params: dict[str, str], status: int) -> None:
     assert anon.get(COMPARE, params=params).status_code == status
+
+
+# ---------- 비로그인 memo ----------
+def test_memo_hidden_from_anonymous(client: TestClient, slots: SimpleNamespace) -> None:  # noqa: F811
+    id_ = post(client, type="cancel", group_id=slots.g1.id, memo="김선생 출장")
+
+    def memos() -> list[str | None]:
+        return [
+            client.get(URL, params={"date_from": str(MON)}).json()[0]["memo"],
+            client.get(f"{URL}/{id_}").json()["memo"],
+            client.get(COMPARE, params=WEEK).json()[0]["memo"],
+        ]
+
+    assert memos() == ["김선생 출장"] * 3
+    app.dependency_overrides.pop(get_viewer)  # 로그아웃
+    assert memos() == [None] * 3

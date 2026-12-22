@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from typing import Literal
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 
 Role = Literal["teacher", "staff", "admin", "super_admin"]
 
@@ -16,7 +16,7 @@ class CurrentUser:
         self.roles = roles
 
 
-def get_current_user() -> CurrentUser:
+def get_current_user(request: Request) -> CurrentUser:
     # TODO(TCB): Authorization 헤더 / 쿠키의 access JWT 검증
     raise HTTPException(status.HTTP_401_UNAUTHORIZED, "로그인이 필요합니다")
 

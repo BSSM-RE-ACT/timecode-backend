@@ -1,6 +1,6 @@
 import datetime as dt
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.services.overlay import CellStatus
 
@@ -21,4 +21,4 @@ class CellDiff(BaseModel):
     before: LessonRead | None  # 기본 시간표에 없던 수업이면 null
     after: LessonRead | None  # 휴강·행사로 수업이 없으면 null
     change_ids: list[int]
-    memo: str | None
+    memo: str | None = Field(description="비로그인 조회에서는 항상 null")
