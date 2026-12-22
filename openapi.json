@@ -432,10 +432,10 @@
                   "type": "null"
                 }
               ],
-              "description": "이 시각 이후 등록·수정된 것만 (삭제는 제외). 시간대가 없으면 한국 시간",
+              "description": "이 시각 이후 등록·수정된 것만. 시간대가 없으면 한국 시간",
               "title": "Since"
             },
-            "description": "이 시각 이후 등록·수정된 것만 (삭제는 제외). 시간대가 없으면 한국 시간"
+            "description": "이 시각 이후 등록·수정된 것만. 시간대가 없으면 한국 시간"
           }
         ],
         "responses": {
@@ -499,6 +499,56 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ConflictResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/changes/deleted": {
+      "get": {
+        "tags": [
+          "changes"
+        ],
+        "summary": "List Deleted",
+        "description": "지워진 변경의 id (삭제 시각 순). /changes?since= 와 같이 불러 동기화한다.",
+        "operationId": "list_deleted_api_changes_deleted_get",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "이 시각 이후 지워진 것. 시간대가 없으면 한국 시간",
+              "title": "Since"
+            },
+            "description": "이 시각 이후 지워진 것. 시간대가 없으면 한국 시간"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChangeDeleted"
+                  },
+                  "title": "Response List Deleted Api Changes Deleted Get"
                 }
               }
             }
@@ -1485,6 +1535,25 @@
           "type"
         ],
         "title": "ChangeCreate"
+      },
+      "ChangeDeleted": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deleted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "deleted_at"
+        ],
+        "title": "ChangeDeleted"
       },
       "ChangeRead": {
         "properties": {

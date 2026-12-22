@@ -50,6 +50,11 @@ class ChangeRead(ChangeCreate):
     updated_at: dt.datetime
 
 
+class ChangeDeleted(BaseModel):
+    id: int
+    deleted_at: dt.datetime
+
+
 class ChangeBatch(BaseModel):
     changes: list[ChangeCreate] = Field(min_length=1, max_length=50)
 
