@@ -1,4 +1,5 @@
 import datetime as dt
+from collections.abc import Callable
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Query, Request
@@ -26,24 +27,29 @@ def get_viewer(request: Request) -> CurrentUser | None:
 ViewerDep = Annotated[CurrentUser | None, Depends(get_viewer)]
 
 MAX_DAYS = 62
+MAX_TERM_DAYS = 200  # 한 학기를 통째로 볼 수 있게
 
 
-def date_range(
-    date_from: Annotated[dt.date | None, Query(description="비면 오늘")] = None,
-    date_to: Annotated[
-        dt.date | None, Query(description=f"비면 date_from부터 7일. 최대 {MAX_DAYS}일")
-    ] = None,
-) -> tuple[dt.date, dt.date]:
-    start = date_from or dt.date.today()
-    try:
-        end = date_to or start + dt.timedelta(days=6)
-    except OverflowError as e:
-        raise InvalidError("조회할 수 있는 날짜 범위를 벗어났습니다") from e
-    if end < start:
-        raise InvalidError("date_to는 date_from 이후여야 합니다")
-    if (end - start).days >= MAX_DAYS:
-        raise InvalidError(f"한 번에 {MAX_DAYS}일까지 조회할 수 있습니다")
-    return start, end
+def date_range(max_days: int) -> Callable[..., tuple[dt.date, dt.date]]:
+    def parse(
+        date_from: Annotated[dt.date | None, Query(description="비면 오늘")] = None,
+        date_to: Annotated[
+            dt.date | None, Query(description=f"비면 date_from부터 7일. 최대 {max_days}일")
+        ] = None,
+    ) -> tuple[dt.date, dt.date]:
+        start = date_from or dt.date.today()
+        try:
+            end = date_to or start + dt.timedelta(days=6)
+        except OverflowError as e:
+            raise InvalidError("조회할 수 있는 날짜 범위를 벗어났습니다") from e
+        if end < start:
+            raise InvalidError("date_to는 date_from 이후여야 합니다")
+        if (end - start).days >= max_days:
+            raise InvalidError(f"한 번에 {max_days}일까지 조회할 수 있습니다")
+        return start, end
+
+    return parse
 
 
-DateRangeDep = Annotated[tuple[dt.date, dt.date], Depends(date_range)]
+DateRangeDep = Annotated[tuple[dt.date, dt.date], Depends(date_range(MAX_DAYS))]
+TermRangeDep = Annotated[tuple[dt.date, dt.date], Depends(date_range(MAX_TERM_DAYS))]

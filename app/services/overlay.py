@@ -88,6 +88,11 @@ class Cell:
     change_ids: tuple[int, ...] = ()  # 적용된 변경, 적용 순서대로
     memo: str | None = None
 
+    @property
+    def has_lesson(self) -> bool:
+        """휴강·행사가 아니라 실제로 수업이 있는 칸인지."""
+        return self.status in (CellStatus.normal, CellStatus.changed)
+
 
 # ---------- 1단계: 기본 시간표 ----------
 def _is_active(slot: SlotLike, date: dt.date) -> bool:

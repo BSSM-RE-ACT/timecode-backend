@@ -5,12 +5,12 @@ import datetime as dt
 from sqlalchemy.orm import Session
 
 from app.schemas.compare import CellDiff, LessonRead
-from app.services.overlay import Cell, CellStatus
+from app.services.overlay import Cell
 from app.services.schedule import Schedule, days_between, load_schedule
 
 
-def _lesson(s: Schedule, cell: Cell | None) -> LessonRead | None:
-    if cell is None or cell.status in (CellStatus.cancelled, CellStatus.event):
+def read_lesson(s: Schedule, cell: Cell | None) -> LessonRead | None:
+    if cell is None or not cell.has_lesson:
         return None
     return LessonRead(
         subject_id=cell.subject_id, teacher_ids=list(cell.teacher_ids), room_id=s.room(cell)
@@ -33,8 +33,8 @@ def compare(
         for cell in s.cells(day):
             if not cell.change_ids or (group_id is not None and not s.in_group(cell, group_id)):
                 continue
-            before = _lesson(s, base.get((cell.period_number, cell.group_id)))
-            after = _lesson(s, cell)
+            before = read_lesson(s, base.get((cell.period_number, cell.group_id)))
+            after = read_lesson(s, cell)
             if before == after:
                 continue
             # 원래 맡던 교사와 새로 맡은 교사 모두에게 보인다

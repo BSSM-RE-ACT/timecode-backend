@@ -60,6 +60,20 @@ class ChangeBatch(BaseModel):
     changes: list[ChangeCreate] = Field(min_length=1, max_length=50)
 
 
+class CellRef(BaseModel):
+    """그날 시간표의 한 칸."""
+
+    date: dt.date
+    period_number: PeriodNumber
+    group_id: int
+
+
+class CellSwap(BaseModel):
+    source: CellRef = Field(description="끌어온 칸")
+    target: CellRef = Field(description="놓은 칸. 비어 있으면 그 자리로 옮긴다")
+    memo: str | None = None
+
+
 class ChangeBatchRead(BaseModel):
     changes: list[ChangeRead]
     warnings: list[IssueRead]

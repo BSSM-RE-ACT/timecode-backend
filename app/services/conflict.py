@@ -57,7 +57,7 @@ def find_issues(s: Schedule, day: dt.date) -> list[Issue]:
     cells = s.cells(day)
     by_period: dict[int, list[Cell]] = defaultdict(list)
     for cell in cells:
-        if cell.status in (CellStatus.normal, CellStatus.changed):
+        if cell.has_lesson:
             by_period[cell.period_number].append(cell)
 
     issues: list[Issue] = []
@@ -152,6 +152,10 @@ def _lock_matches(s: Schedule, lock: SlotLock, day: dt.date, cell: Cell, base: C
     )
 
 
+def find_lock(s: Schedule, day: dt.date, cell: Cell, base: Cell | None) -> SlotLock | None:
+    return next((x for x in s.locks if _lock_matches(s, x, day, cell, base)), None)
+
+
 def _locked(s: Schedule, day: dt.date, cells: list[Cell]) -> Iterator[Issue]:
     base = s.base(day)
     for cell in cells:
@@ -163,19 +167,18 @@ def _locked(s: Schedule, day: dt.date, cells: list[Cell]) -> Iterator[Issue]:
             and cell.status == CellStatus.changed
         ):
             continue  # 실제로 달라진 게 없음
-        for lock in s.locks:
-            if _lock_matches(s, lock, day, cell, old):
-                reason = f": {lock.reason}" if lock.reason else ""
-                yield Issue(
-                    IssueCode.slot_locked,
-                    day,
-                    "고정된 칸이라 바꿀 수 없습니다 ({groups})" + _escape(reason),
-                    cell.period_number,
-                    group_ids=(cell.group_id,),
-                    change_ids=cell.change_ids,
-                    detail=value,
-                )
-                break
+        lock = find_lock(s, day, cell, old)
+        if lock is not None:
+            reason = f": {lock.reason}" if lock.reason else ""
+            yield Issue(
+                IssueCode.slot_locked,
+                day,
+                "고정된 칸이라 바꿀 수 없습니다 ({groups})" + _escape(reason),
+                cell.period_number,
+                group_ids=(cell.group_id,),
+                change_ids=cell.change_ids,
+                detail=value,
+            )
 
 
 # ---------- 경고 ----------

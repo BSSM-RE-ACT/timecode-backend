@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query, status
 from app.api.deps import DbDep, EditorDep, ViewerDep
 from app.models.tables import ChangeType
 from app.schemas.change import (
+    CellSwap,
     ChangeBatch,
     ChangeBatchRead,
     ChangeCreate,
@@ -16,6 +17,7 @@ from app.schemas.change import (
 )
 from app.schemas.issue import ConflictResponse
 from app.services import change as service
+from app.services.swap import swap_cells
 
 router = APIRouter(prefix="/changes", tags=["changes"])
 CONFLICT: dict[int | str, dict[str, Any]] = {
@@ -87,6 +89,17 @@ def create_change(data: ChangeCreate, db: DbDep, user: EditorDep) -> ChangeRead:
 def create_changes(data: ChangeBatch, db: DbDep, user: EditorDep) -> ChangeBatchRead:
     """여러 건을 한꺼번에 등록 (교체 2건 등). 하나라도 충돌하면 전부 취소."""
     return service.create_changes(db, data.changes, user.id)
+
+
+@router.post(
+    "/swap",
+    response_model=ChangeBatchRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=CONFLICT,
+)
+def swap(data: CellSwap, db: DbDep, user: EditorDep) -> ChangeBatchRead:
+    """드래그 교체. 두 칸의 수업을 맞바꾸거나, 빈 칸이면 옮긴다. 하나를 지우면 짝도 지워진다."""
+    return swap_cells(db, data.source, data.target, data.memo, user.id)
 
 
 @router.post("/validate", response_model=ChangeValidation)
