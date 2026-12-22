@@ -9,6 +9,7 @@ from app.schemas.change import (
     ChangeBatch,
     ChangeBatchRead,
     ChangeCreate,
+    ChangeDeleted,
     ChangeRead,
     ChangeUpdate,
     ChangeValidation,
@@ -32,7 +33,7 @@ def list_changes(
     type: ChangeType | None = None,
     since: Annotated[
         dt.datetime | None,
-        Query(description="이 시각 이후 등록·수정된 것만 (삭제는 제외). 시간대가 없으면 한국 시간"),
+        Query(description="이 시각 이후 등록·수정된 것만. 시간대가 없으면 한국 시간"),
     ] = None,
 ) -> list[ChangeRead]:
     """변경 목록 (날짜·교시 순). 비로그인 조회 가능."""
@@ -45,6 +46,17 @@ def list_changes(
         type=type,
         since=since,
     )
+
+
+@router.get("/deleted")
+def list_deleted(
+    db: DbDep,
+    since: Annotated[
+        dt.datetime, Query(description="이 시각 이후 지워진 것. 시간대가 없으면 한국 시간")
+    ],
+) -> list[ChangeDeleted]:
+    """지워진 변경의 id (삭제 시각 순). /changes?since= 와 같이 불러 동기화한다."""
+    return service.list_deleted(db, since)
 
 
 @router.get("/{change_id}", response_model=ChangeRead)

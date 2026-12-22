@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from app.models.tables import Change, Group, GroupParent, GroupType, Holiday, SlotLock
+from app.models.tables import Change, ChangeLog, Group, GroupParent, GroupType, Holiday, SlotLock
 from tests.test_conflicts import MON, URL, add_slot, change, slots  # noqa: F401
 
 COMPARE = "/api/timetable/compare"
@@ -46,6 +46,44 @@ def test_since(client: TestClient, slots: SimpleNamespace, db: Session) -> None:
     client.patch(f"{URL}/{old}", json={"version": 1, "memo": "수정"})
     assert since("2026-12-01T09:30:00") == [old, new]
     assert client.get(URL, params={"since": "어제"}).status_code == 422
+
+
+def test_deleted(anon: TestClient, client: TestClient, slots: SimpleNamespace, db: Session) -> None:  # noqa: F811
+    old, new, kept = (
+        post(client, type="cancel", period=p, group_id=slots.g1.id) for p in (1, 2, 3)
+    )
+    for id_, hour in ((old, 9), (new, 10)):
+        assert client.delete(f"{URL}/{id_}").status_code == 204
+        at = dt.datetime(2026, 12, 1, hour, tzinfo=dt.timezone(dt.timedelta(hours=9)))
+        log = ChangeLog.entity_id == id_, ChangeLog.action == "delete"
+        db.execute(update(ChangeLog).where(*log).values(created_at=at))
+    db.commit()
+
+    def deleted(since: str) -> list[int]:
+        res = client.get(f"{URL}/deleted", params={"since": since})
+        assert res.status_code == 200, res.text
+        return [c["id"] for c in res.json()]
+
+    assert deleted("2026-12-01T09:00:00") == [old, new]  # 경계 포함, 한국 시간
+    assert deleted("2026-12-01T00:30:00Z") == [new]
+    assert deleted("2026-12-01T10:00:01") == []
+    assert kept not in deleted("2026-01-01")
+    assert client.get(f"{URL}/deleted").status_code == 422
+    # 같은 id로 되살아나면 삭제 목록에서 빠진다
+    db.add(Change(id=old, date=MON, scope="all", type="cancel", created_by=slots.admin.id))
+    db.commit()
+    assert deleted("2026-12-01T09:00:00") == [new]
+
+
+def test_deleted_swap_pair(client: TestClient, slots: SimpleNamespace) -> None:  # noqa: F811
+    pair = [
+        change("swap", group_id=slots.g1.id, new_teacher_id=slots.t2.id),
+        change("swap", group_id=slots.g2.id, new_teacher_id=slots.t1.id),
+    ]
+    ids = [c["id"] for c in client.post(f"{URL}/batch", json={"changes": pair}).json()["changes"]]
+    client.delete(f"{URL}/{ids[0]}")
+    res = client.get(f"{URL}/deleted", params={"since": "2026-01-01"}).json()
+    assert [c["id"] for c in res] == ids
 
 
 # ---------- /warnings ----------

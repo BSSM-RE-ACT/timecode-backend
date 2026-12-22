@@ -9,10 +9,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.models.tables import Change, ChangeScope, ChangeType, WriteSource
+from app.models.tables import Change, ChangeLog, ChangeScope, ChangeType, WriteSource
 from app.schemas.change import (
     ChangeBatchRead,
     ChangeCreate,
+    ChangeDeleted,
     ChangeRead,
     ChangeUpdate,
     ChangeValidation,
@@ -75,6 +76,11 @@ def _get(db: Session, change_id: int, *, lock: bool = False) -> Change:
     return change
 
 
+def _aware(at: dt.datetime) -> dt.datetime:
+    """시간대가 없으면 한국 시간으로 본다."""
+    return at if at.tzinfo else at.replace(tzinfo=ZoneInfo(get_settings().tz))
+
+
 def list_changes(
     db: Session,
     *,
@@ -97,11 +103,26 @@ def list_changes(
     if type is not None:
         q = q.where(Change.type == type)
     if since is not None:
-        if since.tzinfo is None:
-            since = since.replace(tzinfo=ZoneInfo(get_settings().tz))
         # 같은 시각에 저장된 것을 놓치지 않도록 경계를 포함한다
-        q = q.where(Change.updated_at >= since)
+        q = q.where(Change.updated_at >= _aware(since))
     return [ChangeRead.model_validate(c) for c in db.scalars(q)]
+
+
+def list_deleted(db: Session, since: dt.datetime) -> list[ChangeDeleted]:
+    """since 이후 지워진 변경. 지웠다가 되살린 것은 빠진다."""
+    deleted_at = func.max(ChangeLog.created_at)
+    rows = db.execute(
+        select(ChangeLog.entity_id, deleted_at)
+        .where(
+            ChangeLog.entity == ENTITY,
+            ChangeLog.action == "delete",
+            ChangeLog.created_at >= _aware(since),
+            ~select(Change.id).where(Change.id == ChangeLog.entity_id).exists(),
+        )
+        .group_by(ChangeLog.entity_id)
+        .order_by(deleted_at, ChangeLog.entity_id)
+    )
+    return [ChangeDeleted(id=i, deleted_at=at) for i, at in rows]
 
 
 def get_change(db: Session, change_id: int) -> ChangeRead:
