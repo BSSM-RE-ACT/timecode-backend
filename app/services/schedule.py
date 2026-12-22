@@ -51,11 +51,12 @@ class Schedule:
         cells = base_cells(self.slots.get(day, []), day)
         return {k: c for k, c in cells.items() if self.has_period(day, c.period_number)}
 
-    def cells(self, day: dt.date) -> list[Cell]:
+    def cells(self, day: dt.date, changes: list[Change] | None = None) -> list[Cell]:
+        """changes를 주면 그날 변경 대신 그것만 적용한다."""
         cells = resolve_day(
             day,
             self.slots.get(day, []),
-            self.changes.get(day, []),
+            self.changes.get(day, []) if changes is None else changes,
             parents=self.parents,
             day_off=self.is_off(day),
         )

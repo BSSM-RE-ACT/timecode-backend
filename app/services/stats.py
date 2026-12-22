@@ -6,11 +6,18 @@ from collections import defaultdict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.tables import ChangeType, Teacher
+from app.models.tables import Change, ChangeType, Teacher
 from app.schemas.stats import HoursRead, TeacherHours
 from app.services.schedule import days_between, load_schedule
 
 Hours = dict[int, set[tuple[dt.date, int]]]  # 교사 → {(날짜, 교시)}. 합반이 한 번만 세어진다
+
+
+def _is_move(c: Change) -> bool:
+    """수업을 옮기기만 하는 변경. 드래그로 빈 칸에 옮기면 원래 칸은 짝이 있는 휴강이 된다."""
+    return c.type in (ChangeType.swap, ChangeType.room) or (
+        c.type == ChangeType.cancel and c.swap_pair_id is not None
+    )
 
 
 def teacher_hours(db: Session, start: dt.date, end: dt.date) -> HoursRead:
@@ -22,17 +29,25 @@ def teacher_hours(db: Session, start: dt.date, end: dt.date) -> HoursRead:
             to[teacher_id].add(at)
 
     for day in days_between(start, end):
-        makeups = {c.id for c in s.changes.get(day, ()) if c.type == ChangeType.substitute}
+        changes = s.changes.get(day, [])
+        makeups = {c.id for c in changes if c.type == ChangeType.substitute}
+        # 교체까지만 반영했을 때 맡는 교사. 보강·휴강은 원래 담당이 아니라 이 교사를 기준으로 센다
+        planned = {
+            (c.period_number, c.group_id): set(c.teacher_ids)
+            for c in s.cells(day, [c for c in changes if _is_move(c)])
+            if c.has_lesson
+        }
         for cell in s.base(day).values():
             add(base, cell.teacher_ids, (day, cell.period_number))
         for cell in s.cells(day):
             at = (day, cell.period_number)
+            old = planned.get((cell.period_number, cell.group_id), set())
             if not cell.has_lesson:
-                add(cancelled, cell.base_teacher_ids, at)
+                add(cancelled, old, at)
                 continue
             add(actual, cell.teacher_ids, at)
             if makeups & set(cell.change_ids):
-                now, old = set(cell.teacher_ids), set(cell.base_teacher_ids)
+                now = set(cell.teacher_ids)
                 add(substituted, now - old, at)
                 add(covered, old - now, at)
 

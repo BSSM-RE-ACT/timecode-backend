@@ -19,6 +19,7 @@ from app.models.tables import (
     Room,
     SlotLock,
     SlotTeacher,
+    Teacher,
 )
 from tests.test_conflicts import MON, URL, add_slot, change, codes, slots  # noqa: F401
 
@@ -217,6 +218,26 @@ def test_hours_swap_is_not_makeup(client: TestClient, s: SimpleNamespace) -> Non
     ok(swap(client, (s.g1, 1), (s.g2, 1)))
     h = hours(client)
     assert (h["김선생"], h["이선생"]) == ((2, 2, 0, 0, 0), (1, 1, 0, 0, 0))
+
+
+def test_hours_move_is_not_cancel(client: TestClient, s: SimpleNamespace) -> None:
+    """빈 칸으로 옮긴 수업은 휴강으로 세지 않는다."""
+    ok(swap(client, (s.g1, 1), (s.g1, 5)))
+    assert hours(client)["김선생"] == (2, 2, 0, 0, 0)
+
+
+def test_hours_after_swap(client: TestClient, s: SimpleNamespace, db: Session) -> None:
+    """교체한 뒤의 보강·휴강은 교체로 그 칸을 맡게 된 교사 것으로 센다."""
+    t3 = Teacher(name="박선생")
+    db.add(t3)
+    db.commit()
+    ok(swap(client, (s.g1, 1), (s.g2, 1)))  # 1반은 이선생, 2반은 김선생
+    ok(client.post(URL, json=change("substitute", 1, group_id=s.g1.id, new_teacher_id=t3.id)))
+    ok(client.post(URL, json=change("cancel", 1, group_id=s.g2.id)))
+    h = hours(client)
+    assert h["박선생"] == (0, 1, 1, 0, 0)
+    assert h["이선생"] == (1, 0, 0, 1, 0)
+    assert h["김선생"] == (2, 1, 0, 0, 1)
 
 
 def test_hours_combined_class_counts_once(
