@@ -3,7 +3,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, status
 
-from app.api.deps import DbDep, EditorDep
+from app.api.deps import DbDep, EditorDep, ViewerDep
 from app.models.tables import ChangeType
 from app.schemas.change import (
     ChangeBatch,
@@ -23,9 +23,15 @@ CONFLICT: dict[int | str, dict[str, Any]] = {
 }
 
 
+def _hide_memo(change: ChangeRead) -> ChangeRead:
+    """메모에는 교사 실명이 들어갈 수 있어 비로그인 응답에서 뺀다."""
+    return change.model_copy(update={"memo": None})
+
+
 @router.get("", response_model=list[ChangeRead])
 def list_changes(
     db: DbDep,
+    viewer: ViewerDep,
     date_from: dt.date | None = None,
     date_to: dt.date | None = None,
     group_id: int | None = None,
@@ -36,8 +42,8 @@ def list_changes(
         Query(description="이 시각 이후 등록·수정된 것만. 시간대가 없으면 한국 시간"),
     ] = None,
 ) -> list[ChangeRead]:
-    """변경 목록 (날짜·교시 순). 비로그인 조회 가능."""
-    return service.list_changes(
+    """변경 목록 (날짜·교시 순). 비로그인 조회 가능 (memo 제외)."""
+    changes = service.list_changes(
         db,
         date_from=date_from,
         date_to=date_to,
@@ -46,6 +52,7 @@ def list_changes(
         type=type,
         since=since,
     )
+    return changes if viewer else [_hide_memo(c) for c in changes]
 
 
 @router.get("/deleted")
@@ -60,8 +67,9 @@ def list_deleted(
 
 
 @router.get("/{change_id}", response_model=ChangeRead)
-def get_change(change_id: int, db: DbDep) -> ChangeRead:
-    return service.get_change(db, change_id)
+def get_change(change_id: int, db: DbDep, viewer: ViewerDep) -> ChangeRead:
+    change = service.get_change(db, change_id)
+    return change if viewer else _hide_memo(change)
 
 
 @router.post("", response_model=ChangeRead, status_code=status.HTTP_201_CREATED, responses=CONFLICT)

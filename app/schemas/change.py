@@ -43,6 +43,7 @@ class ChangeRead(ChangeCreate):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    memo: str | None = Field(None, description="비로그인 조회에서는 항상 null")
     version: int
     created_by: int
     source: WriteSource

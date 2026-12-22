@@ -333,7 +333,7 @@
           "changes"
         ],
         "summary": "List Changes",
-        "description": "변경 목록 (날짜·교시 순). 비로그인 조회 가능.",
+        "description": "변경 목록 (날짜·교시 순). 비로그인 조회 가능 (memo 제외).",
         "operationId": "list_changes_api_changes_get",
         "parameters": [
           {
@@ -802,7 +802,7 @@
           "timetable"
         ],
         "summary": "Compare",
-        "description": "기본 시간표와 달라진 칸만 (날짜·교시 순). 비로그인 조회 가능.\n\ngroup_id를 주면 그 반에 속한 분반·이동수업까지 포함한다.",
+        "description": "기본 시간표와 달라진 칸만 (날짜·교시 순). 비로그인 조회 가능 (memo 제외).\n\ngroup_id를 주면 그 반에 속한 분반·이동수업까지 포함한다.",
         "operationId": "compare_api_timetable_compare_get",
         "parameters": [
           {
@@ -1347,7 +1347,8 @@
                 "type": "null"
               }
             ],
-            "title": "Memo"
+            "title": "Memo",
+            "description": "비로그인 조회에서는 항상 null"
           }
         },
         "type": "object",
@@ -1664,7 +1665,8 @@
                 "type": "null"
               }
             ],
-            "title": "Memo"
+            "title": "Memo",
+            "description": "비로그인 조회에서는 항상 null"
           },
           "id": {
             "type": "integer",

@@ -1,16 +1,29 @@
 import datetime as dt
 from typing import Annotated
 
-from fastapi import Depends, Query
+from fastapi import Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
-from app.core.security import CurrentUser, require_role
+from app.core.security import CurrentUser, get_current_user, require_role
 from app.services.common import InvalidError
 
 DbDep = Annotated[Session, Depends(get_db)]
 # 시간표 쓰기 권한
 EditorDep = Annotated[CurrentUser, Depends(require_role("admin", "super_admin"))]
+
+
+def get_viewer(request: Request) -> CurrentUser | None:
+    """누구나 볼 수 있는 조회용. 로그인하지 않았으면 None."""
+    try:
+        return get_current_user(request)
+    except HTTPException as e:
+        if e.status_code in (401, 403):
+            return None
+        raise
+
+
+ViewerDep = Annotated[CurrentUser | None, Depends(get_viewer)]
 
 MAX_DAYS = 62
 
