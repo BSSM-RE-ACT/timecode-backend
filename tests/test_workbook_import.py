@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.core.db import get_db
-from app.core.security import CurrentUser, get_current_user
+from app.core.security import CurrentUser, get_admin_user
 from app.main import app
 from app.models.base import Base
 from app.models.tables import (
@@ -132,7 +132,7 @@ def test_dry_run_and_commit_share_validation_and_audit(monkeypatch):
     monkeypatch.setitem(app.dependency_overrides, get_db, database)
     monkeypatch.setitem(
         app.dependency_overrides,
-        get_current_user,
+        get_admin_user,
         lambda: CurrentUser(1, "admin@bssm.hs.kr", "관리자", ["admin"]),
     )
     root = "/api/admin/import"
