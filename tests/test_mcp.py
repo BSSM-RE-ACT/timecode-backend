@@ -126,3 +126,28 @@ def test_other_token_cannot_commit(access, db, seed, monkeypatch):
     db.commit()
     assert server.upload_timetable(key) == {"error": "validate_again"}
     assert not db.scalar(select(ImportBatch))
+
+
+def test_maintenance_blocks_validated_upload(access, db):
+    from app.models.tables import SystemSetting
+
+    key = server.validate_rows([access])["preview_id"]
+    db.add(SystemSetting(key="maintenance", value={"enabled": True}))
+    db.commit()
+    assert server.upload_timetable(key) == {"error": "maintenance"}
+    assert not db.scalar(select(ImportBatch))
+
+
+def test_revoked_after_auth_cannot_commit(access, db, monkeypatch):
+    key = server.validate_rows([access])["preview_id"]
+    commit = server.commit_upload
+
+    def revoke_before_commit(session, *args, **kwargs):
+        record = db.get(ApiToken, kwargs["token_id"])
+        record.revoked_at = datetime.now(UTC)
+        db.commit()
+        return commit(session, *args, **kwargs)
+
+    monkeypatch.setattr(server, "commit_upload", revoke_before_commit)
+    assert server.upload_timetable(key) == {"error": "unauthorized"}
+    assert not db.scalar(select(ImportBatch))

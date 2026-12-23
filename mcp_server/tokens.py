@@ -36,14 +36,20 @@ def signed(token):
     return f"{token.id}." + hmac.digest(key, data.encode(), "sha256").hex()
 
 
-def issue(db, user_id):
+def issue_record(db, user_id):
     editor(db, user_id)
     token = ApiToken(
         user_id=user_id, scope="import", expires_at=datetime.now(UTC) + timedelta(days=30)
     )
     db.add(token)
     db.flush()
-    return signed(token)
+    if len(os.environ.get("MCP_SIGNING_KEY", "").encode()) < 32:
+        raise RuntimeError("MCP signing key missing")
+    return token, signed(token)
+
+
+def issue(db, user_id):
+    return issue_record(db, user_id)[1]
 
 
 def authenticate(db):
@@ -72,7 +78,10 @@ if __name__ == "__main__":
     parser.add_argument("action", choices=["issue", "revoke"])
     parser.add_argument("id", type=int, help="issue: user ID, revoke: token ID")
     args = parser.parse_args()
+    from app.services.maintenance import require_writable
+
     with SessionLocal.begin() as db:
+        require_writable(db)
         if args.action == "issue":
             secret = issue(db, args.id)
         else:

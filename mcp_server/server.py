@@ -16,6 +16,7 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.core.db import SessionLocal
 from app.models.tables import Group, GroupType, Room, Subject, Teacher, Term, WriteSource
+from app.services.maintenance import MaintenanceActive
 from app.services.timetable_import import ImportConflicts
 from app.services.timetable_xlsx import DAYS, HEADERS, MAX_ROWS, SHEET
 from app.services.workbook_import import StalePreview, commit_upload, preview_upload
@@ -39,6 +40,8 @@ def guarded(fn):
                 return fn(*args, **kwargs, db=db, actor=(actor.id, token_id))
         except PermissionError:
             return {"error": "unauthorized"}
+        except MaintenanceActive:
+            return {"error": "maintenance"}
         except InvalidRows:
             return {"error": "invalid_or_private_data"}
         except (StalePreview, ImportConflicts):
@@ -169,6 +172,7 @@ def upload_timetable(preview_id: str, *, db, actor) -> dict[str, object]:
         db,
         BytesIO(preview[1]),
         user_id=actor[0],
+        token_id=actor[1],
         max_period=get_settings().max_period,
         term_code=None,
         preview_revision=preview[2],

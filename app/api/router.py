@@ -1,12 +1,23 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, Request
 
-from app.api.routes import auth, base_slots, changes, health, imports, timetable
+from app.api.deps import DbDep
+from app.api.routes import auth, base_slots, changes, health, imports, ops, timetable
+from app.services.maintenance import require_writable
 
+
+def guard(request: Request, db: DbDep):
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        require_writable(db)
+
+
+writes = [Depends(guard)]
 api_router = APIRouter()
 api_router.include_router(health.router)
 api_router.include_router(auth.router)
 api_router.include_router(auth.admin_router)
-api_router.include_router(base_slots.router)
-api_router.include_router(changes.router)
+api_router.include_router(base_slots.router, dependencies=writes)
+api_router.include_router(changes.router, dependencies=writes)
 api_router.include_router(timetable.router)
 api_router.include_router(imports.router)
+api_router.include_router(ops.router)
+api_router.include_router(ops.public)

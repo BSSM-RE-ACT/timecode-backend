@@ -15,6 +15,7 @@ from sqlalchemy import Table, delete, insert, select, text, update
 from sqlalchemy.orm import Session
 
 from app.models.tables import (
+    ApiToken,
     BaseSlot,
     ChangeLog,
     Group,
@@ -31,8 +32,10 @@ from app.models.tables import (
     Subject,
     Teacher,
     Term,
+    User,
     WriteSource,
 )
+from app.services.maintenance import require_writable
 from app.services.timetable_import import (
     ImportConflicts,
     ImportTables,
@@ -703,11 +706,13 @@ def commit_upload(
     term_code: str | None,
     preview_revision: str,
     source: WriteSource = WriteSource.web,
+    token_id: int | None = None,
 ):
     content = upload.read(MAX_FILE_BYTES + 1)
     if len(content) > MAX_FILE_BYTES:
         raise ImportConflicts((Issue(None, None, "file_size", "XLSX는 최대 5 MiB입니다."),))
     with db.begin():
+        require_writable(db)
         if db.get_bind().dialect.name == "postgresql":
             db.execute(
                 text(
@@ -721,6 +726,23 @@ def commit_upload(
         plan = plan_upload(db, BytesIO(content), max_period, term_code, source=source)
         if plan.issues:
             raise ImportConflicts(tuple(plan.issues))
+        if source == WriteSource.mcp:
+            # Same locking order as role changes: owner first, then token.
+            # Recheck after waiting for the import lock and validating the workbook.
+            db.execute(select(User.id).where(User.id == user_id).with_for_update(read=True))
+            token = db.scalar(
+                select(ApiToken)
+                .where(
+                    ApiToken.id == token_id,
+                    ApiToken.user_id == user_id,
+                    ApiToken.scope == "import",
+                    ApiToken.revoked_at.is_(None),
+                )
+                .with_for_update(read=True)
+                .execution_options(populate_existing=True)
+            )
+            if not token or token.expires_at <= datetime.now(UTC):
+                raise PermissionError
         batch = ImportBatch(
             user_id=user_id,
             source=source,

@@ -27,6 +27,7 @@ from app.models.tables import (
     SlotGroup,
     SlotTeacher,
     Subject,
+    SystemSetting,
     Teacher,
     Term,
     User,
@@ -89,6 +90,7 @@ def test_dry_run_and_commit_share_validation_and_audit(monkeypatch):
         "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
     )
     for model, names in (
+        (SystemSetting, ("value",)),
         (User, ("roles",)),
         (Teacher, ("subjects",)),
         (ImportBatch, ("sheets", "row_counts")),
@@ -100,6 +102,7 @@ def test_dry_run_and_commit_share_validation_and_audit(monkeypatch):
         BaseSlot,
         SlotGroup,
         SlotTeacher,
+        SystemSetting,
         ChangeLog,
         ImportBatch,
         Group,
