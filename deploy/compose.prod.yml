@@ -1,5 +1,5 @@
 # 운영(개발 서버) 구성 — 외부 포트를 열지 않고 Cloudflare Tunnel로만 노출
-#   docker compose -p timecode -f deploy/compose.prod.yml --env-file /srv/timecode/.env up -d
+# 서버에서는 deploy.sh 로 올린다 (이미지 태그를 tags.env 에 기억함)
 # 비밀값은 서버의 /srv/timecode/.env 에만 둔다 (deploy/prod.env.example 참고)
 name: timecode
 
@@ -43,6 +43,13 @@ services:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
 
+  # 학생·교사 웹(8080) + 관리자 웹(8081). /api 는 api 로 넘긴다 (timecode-frontend 레포 deploy/)
+  web:
+    image: ghcr.io/bssm-re-act/timecode-frontend:${WEB_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
+
   # pg_dump 매일 03:00 → ${BACKUP_DIR:-/srv/timecode/backups} (복구 방법: deploy/README.md)
   backup:
     image: postgres:17
@@ -57,6 +64,19 @@ services:
     depends_on:
       db: { condition: service_healthy }
 
+  # 서버 밖 백업 (선택). .env 에 COMPOSE_PROFILES=offsite 와 RCLONE_* 를 채우면 켜진다
+  backup-offsite:
+    image: rclone/rclone:1.76.1
+    profiles: [offsite]
+    restart: unless-stopped
+    <<: *app-env
+    environment:
+      TZ: Asia/Seoul
+    entrypoint: ["/bin/sh", "/backup-offsite.sh"]
+    volumes:
+      - ./backup-offsite.sh:/backup-offsite.sh:ro
+      - ${BACKUP_DIR:-/srv/timecode/backups}:/backups:ro
+
   # Cloudflare Tunnel (토큰 방식). 라우팅은 Cloudflare 대시보드에서 설정 — deploy/README.md
   cloudflared:
     image: cloudflare/cloudflared:2026.11.0
@@ -65,7 +85,7 @@ services:
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN 필요}
     depends_on:
-      api: { condition: service_healthy }
+      web: { condition: service_healthy }
 
 volumes:
   db-data:

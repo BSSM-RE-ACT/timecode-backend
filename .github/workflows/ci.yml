@@ -46,3 +46,7 @@ jobs:
           touch /tmp/empty.env
           TIMECODE_ENV_FILE=/tmp/empty.env CLOUDFLARE_TUNNEL_TOKEN=x \
             docker compose -f deploy/compose.prod.yml config -q
+      - name: 배포 스크립트 문법 확인
+        run: shellcheck deploy/*.sh
+      - name: 점검 페이지 Worker 테스트
+        run: node --test deploy/maintenance-worker/worker.test.mjs
