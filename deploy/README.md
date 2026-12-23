@@ -4,7 +4,7 @@
 main 머지 ─▶ Deploy 워크플로 (백엔드·프론트 레포가 같은 방식)
             ├ ci      : 테스트
             ├ build   : ghcr.io/bssm-re-act/timecode-{backend,frontend}:{sha, latest}
-            └ deploy  : 서버 runner → /srv/timecode/deploy.sh {api|web} <sha> → 외부 확인
+            └ deploy  : (AUTO_DEPLOY=true 일 때만) 서버 runner → /srv/timecode/deploy.sh {api|web} <sha> → 외부 확인
 
 timecode.bssm.dev       ─┐ Cloudflare              ┌ web:8080 (학생·교사 웹) ─┐
 timecode-admin.bssm.dev ─┘ Tunnel ─▶ cloudflared ─▶└ web:8081 (관리자 웹) ────┴ /api ─▶ api:8000 ─▶ db · redis
@@ -16,7 +16,7 @@ timecode-admin.bssm.dev ─┘ Tunnel ─▶ cloudflared ─▶└ web:8081 (관
 
 ## 서버 최초 설정 (한 번)
 
-amd64 리눅스 서버 기준. 시작하기 전에 두 레포의 Actions › Deploy 에서 `build`가 성공했는지 본다 (서버가 받을 이미지가 여기서 만들어진다. runner가 없으면 `deploy`는 대기하다 취소되는데 괜찮다).
+amd64 리눅스 서버 기준. 시작하기 전에 두 레포의 Actions › Deploy 에서 `build`가 성공했는지 본다 (서버가 받을 이미지가 여기서 만들어진다. `deploy`는 자동 배포를 켜기 전까지 건너뛴다).
 
 1. **Docker** [Engine + compose 플러그인](https://docs.docker.com/engine/install/) 설치. `sudo` 없이 쓰려면 `sudo usermod -aG docker $USER` 후 다시 로그인
 2. **폴더·비밀값**
@@ -53,6 +53,7 @@ amd64 리눅스 서버 기준. 시작하기 전에 두 레포의 Actions › Dep
 
 - 조직 Settings › Actions › Runners 에서 등록하면 두 레포가 runner 하나를 같이 쓴다. 라벨 `timecode-deploy`, `./svc.sh install && ./svc.sh start`, runner 계정은 `docker` 그룹에 추가하고 `/srv/timecode` 쓰기 권한을 준다.
 - 두 레포에 Environment `dev`를 만든다.
+- 두 레포의 Settings › Secrets and variables › Actions › Variables 에 `AUTO_DEPLOY`=`true`를 넣는다. 이때부터 main 머지가 서버에 바로 배포된다.
 - **레포가 공개라서 주의**: 외부인의 포크 PR이 서버에서 코드를 실행할 수 있다. 등록하기 전에 Settings › Actions › General 에서 포크 PR 실행을 "Require approval for all external contributors"로 바꾸고, 모르는 PR의 워크플로는 승인하지 않는다. 레포를 비공개로 바꾸면 가장 안전하다.
 
 ## 새 버전 올리기 (직접)

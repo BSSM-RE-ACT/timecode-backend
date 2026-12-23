@@ -44,7 +44,7 @@ uv run python scripts/seed_dev.py --clear   # 테스트(pytest)는 빈 DB를 가
 
 ## 배포
 
-main 머지 → GitHub Actions가 테스트·이미지 빌드(GHCR)·개발 서버 배포까지 한다.
+main 머지 → GitHub Actions가 테스트·이미지 빌드(GHCR)를 한다. 서버에는 직접 올리고, 레포 변수 `AUTO_DEPLOY=true`면 배포까지 자동이다.
 서버 설정·Cloudflare Tunnel·백업·롤백은 [deploy/README.md](deploy/README.md), 장애 대응·복구는 [docs/operations.md](docs/operations.md).
 
 ## 폴더 구조
