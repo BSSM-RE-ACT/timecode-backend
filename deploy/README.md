@@ -16,9 +16,9 @@ timecode-admin.bssm.dev ─┘ Tunnel ─▶ cloudflared ─▶└ web:8081 (관
 
 ## 서버 최초 설정 (한 번)
 
-amd64 리눅스 서버 기준.
+amd64 리눅스 서버 기준. 시작하기 전에 두 레포의 Actions › Deploy 에서 `build`가 성공했는지 본다 (서버가 받을 이미지가 여기서 만들어진다. runner가 없으면 `deploy`는 대기하다 취소되는데 괜찮다).
 
-1. **Docker** Engine + compose 플러그인 설치
+1. **Docker** [Engine + compose 플러그인](https://docs.docker.com/engine/install/) 설치. `sudo` 없이 쓰려면 `sudo usermod -aG docker $USER` 후 다시 로그인
 2. **폴더·비밀값**
    ```bash
    git clone https://github.com/BSSM-RE-ACT/timecode-backend
@@ -35,12 +35,17 @@ amd64 리눅스 서버 기준.
 4. **Google 로그인** — Google Cloud Console › 사용자 인증 정보 › OAuth 클라이언트(웹). 승인된 리디렉션 URI 두 개:
    - `https://timecode.bssm.dev/api/auth/google/callback`
    - `https://timecode-admin.bssm.dev/api/admin/auth/google/callback`
-5. **이미지 받기 권한** — GHCR 패키지(backend, frontend)를 Public으로 바꾸거나, 서버에서 `read:packages` 토큰으로 `docker login ghcr.io`
-6. **첫 배포**
+5. **이미지 받기 권한** — 둘 중 하나
+   - 조직 Packages › `timecode-backend`, `timecode-frontend` › Package settings › Change visibility › Public
+   - 또는 GitHub Settings › Developer settings › Tokens (classic) 에서 `read:packages`만 켠 토큰을 만들고 서버에서 `docker login ghcr.io -u <GitHub 아이디>` (비밀번호 자리에 토큰)
+6. **첫 배포** — 전체(DB·API·웹·터널)가 같이 뜬다
    ```bash
    cd /srv/timecode && ./deploy.sh api latest
-   curl https://timecode.bssm.dev/api/health/deep
    ```
+7. **확인**
+   - `./deploy.sh compose ps` 에서 전부 Up, `api`·`web`·`db`·`redis`는 healthy
+   - `curl https://timecode.bssm.dev/api/health/deep` → `{"api":"ok","db":"ok","redis":"ok"}`
+   - 브라우저로 timecode.bssm.dev, timecode-admin.bssm.dev 열기
 
 여기까지면 서비스가 뜬다. 아래는 자동 배포를 켤 때만 필요하다.
 
@@ -49,6 +54,20 @@ amd64 리눅스 서버 기준.
 - 조직 Settings › Actions › Runners 에서 등록하면 두 레포가 runner 하나를 같이 쓴다. 라벨 `timecode-deploy`, `./svc.sh install && ./svc.sh start`, runner 계정은 `docker` 그룹에 추가하고 `/srv/timecode` 쓰기 권한을 준다.
 - 두 레포에 Environment `dev`를 만든다.
 - **레포가 공개라서 주의**: 외부인의 포크 PR이 서버에서 코드를 실행할 수 있다. 등록하기 전에 Settings › Actions › General 에서 포크 PR 실행을 "Require approval for all external contributors"로 바꾸고, 모르는 PR의 워크플로는 승인하지 않는다. 레포를 비공개로 바꾸면 가장 안전하다.
+
+## 새 버전 올리기 (직접)
+
+두 레포의 Actions › Deploy 에서 `build`가 끝난 뒤:
+
+```bash
+cd ~/timecode-backend && git pull && ./deploy/setup.sh   # 배포 파일 갱신 (.env 는 그대로)
+cd /srv/timecode
+./deploy.sh compose run --rm backup once
+./deploy.sh api latest
+./deploy.sh web latest
+```
+
+되돌릴 때를 위해 `latest` 대신 커밋 sha 를 쓰면 어떤 버전인지 `tags.env`에 남는다. `prod.env.example`에 새로 생긴 값은 `.env`에 직접 추가한다.
 
 ## 운영 명령 (`/srv/timecode` 에서)
 
