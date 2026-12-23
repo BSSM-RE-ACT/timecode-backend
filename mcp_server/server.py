@@ -6,6 +6,7 @@ import re
 import secrets
 from functools import wraps
 from io import BytesIO
+from threading import Lock
 from time import monotonic
 from unicodedata import normalize
 
@@ -23,8 +24,9 @@ from app.services.workbook_import import StalePreview, commit_upload, preview_up
 from mcp_server.tokens import authenticate
 
 mcp = FastMCP("timecode")
-# Only the latest successful preview is eligible for commit.
+# One successful preview per (user ID, token ID).
 _previews = {}
+_preview_lock = Lock()
 
 
 class InvalidRows(ValueError):
@@ -149,7 +151,6 @@ def export_template(rows: list[dict[str, object]] | None = None, *, db, actor) -
 @guarded
 def validate_rows(rows: list[dict[str, object]], *, db, actor) -> dict[str, object]:
     """기본시간표 열 이름을 키로 하는 행 목록을 검증하고 preview_id를 발급한다."""
-    _previews.clear()
     data = workbook(rows, db)
     issues, revision = preview_upload(
         db, data, get_settings().max_period, None, source=WriteSource.mcp
@@ -157,7 +158,12 @@ def validate_rows(rows: list[dict[str, object]], *, db, actor) -> dict[str, obje
     if issues:
         return {"violations": [{"row": i.row, "cell": i.cell, "code": i.code} for i in issues]}
     key = secrets.token_urlsafe(24)
-    _previews[key] = (actor, data, revision, monotonic() + 900)
+    with _preview_lock:
+        now = monotonic()
+        for owner, pending in list(_previews.items()):
+            if pending[3] <= now:
+                del _previews[owner]
+        _previews[actor] = (key, data, revision, now + 900)
     return {"violations": [], "preview_id": key}
 
 
@@ -165,8 +171,12 @@ def validate_rows(rows: list[dict[str, object]], *, db, actor) -> dict[str, obje
 @guarded
 def upload_timetable(preview_id: str, *, db, actor) -> dict[str, object]:
     """사용자 승인 후 검증된 시간표를 한 번 저장한다."""
-    preview = _previews.pop(preview_id, None)
-    if not preview or preview[0] != actor or monotonic() >= preview[3]:
+    with _preview_lock:
+        preview = _previews.get(actor)
+        if not preview or preview[0] != preview_id:
+            return {"error": "validate_again"}
+        del _previews[actor]
+    if monotonic() >= preview[3]:
         return {"error": "validate_again"}
     batch, counts = commit_upload(
         db,

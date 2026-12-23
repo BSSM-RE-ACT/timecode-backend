@@ -2,6 +2,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import time
 from typing import Annotated, Literal
@@ -567,7 +568,20 @@ def google_callback(
         raise HTTPException(503, "로그인 요청을 확인할 수 없습니다.") from exc
     if raw is None:
         raise HTTPException(400, "로그인 요청이 종료되었습니다.")
-    previous_keys = json.loads(raw)["previous_keys"]
+    try:
+        pending = json.loads(raw)
+        previous_keys = pending["previous_keys"]
+        prefix = "auth:admin" if audience == "admin" else "auth"
+        allowed_key = re.compile(prefix + r":(?:refresh|consent):[0-9a-f]{64}")
+        if (
+            pending.get("aud", "app") != audience
+            or not isinstance(previous_keys, list)
+            or len(previous_keys) > 2
+            or not all(isinstance(key, str) and allowed_key.fullmatch(key) for key in previous_keys)
+        ):
+            raise ValueError
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(400, "로그인 요청을 다시 시작하세요.") from exc
     switched_account = False
     try:
         if error or not code:

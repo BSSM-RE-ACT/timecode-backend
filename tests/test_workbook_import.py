@@ -246,3 +246,17 @@ def test_dry_run_and_commit_share_validation_and_audit(monkeypatch):
             assert teacher.name == "수정이름"
             assert set(db.scalars(select(SlotTeacher.teacher_id))) == {teacher.id}
     engine.dispose()
+
+
+def test_duplicate_cell_is_rejected(db):
+    source = BytesIO(workbook())
+    output = BytesIO()
+    with ZipFile(source) as original, ZipFile(output, "w") as changed:
+        for name in original.namelist():
+            data = original.read(name)
+            if name.endswith("s7.xml"):
+                data = data.replace(b'r="B2"', b'r="A2"')
+            changed.writestr(name, data)
+    output.seek(0)
+    result = workbook_import.plan_upload(db, output, 7, None)
+    assert [issue.code for issue in result.issues] == ["xlsx"]

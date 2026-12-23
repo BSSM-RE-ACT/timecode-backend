@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Request
 
 from app.api.deps import DbDep
-from app.api.routes import auth, base_slots, changes, health, imports, ops, timetable
+from app.api.routes import auth, base_slots, changes, health, imports, ops, subscriptions, timetable
 from app.services.maintenance import require_writable
 
 
@@ -21,3 +21,4 @@ api_router.include_router(timetable.router)
 api_router.include_router(imports.router)
 api_router.include_router(ops.router)
 api_router.include_router(ops.public)
+api_router.include_router(subscriptions.router, dependencies=writes)

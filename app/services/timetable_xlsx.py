@@ -138,10 +138,14 @@ def worksheet_rows(
                 for item in read_xml(book, "xl/sharedStrings.xml").findall(f"{MAIN}si")
             ]
         rows = {}
+        seen = set()
         for cell in read_xml(book, path).findall(f"{MAIN}sheetData/{MAIN}row/{MAIN}c"):
             match = CELL.fullmatch(cell.get("r", ""))
             if match is None:
                 raise InvalidWorkbook("셀 주소가 올바르지 않습니다.")
+            if match[0] in seen:
+                raise InvalidWorkbook("같은 주소의 셀이 중복되었습니다.")
+            seen.add(match[0])
             column, row_number = match.groups()
             row = int(row_number)
             kind = cell.get("t", "n")

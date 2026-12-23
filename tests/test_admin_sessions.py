@@ -181,3 +181,25 @@ def test_admin_account_switch_retires_previous_session(login_services):
         )
         assert result.status_code == 403
         assert records == {}
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "broken",
+        "{}",
+        '{"aud":"admin","previous_keys":[]}',
+        json.dumps({"aud": "app", "previous_keys": [auth.session_key("refresh", "test", "admin")]}),
+        json.dumps({"aud": "app", "previous_keys": ["unrelated"]}),
+    ],
+)
+def test_unusable_oauth_state(login_services, value):
+    records, _ = login_services
+    with TestClient(app, base_url=WEB) as client:
+        start = client.get("/api/auth/google", follow_redirects=False)
+        state = parse_qs(urlsplit(start.headers["location"]).query)["state"][0]
+        key = auth.session_key("oauth", state)
+        records[key] = value
+        result = client.get("/api/auth/google/callback", params={"state": state, "code": "x"})
+        assert result.status_code == 400
+        assert key not in records

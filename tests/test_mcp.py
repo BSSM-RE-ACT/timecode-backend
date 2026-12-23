@@ -151,3 +151,28 @@ def test_revoked_after_auth_cannot_commit(access, db, monkeypatch):
     monkeypatch.setattr(server, "commit_upload", revoke_before_commit)
     assert server.upload_timetable(key) == {"error": "unauthorized"}
     assert not db.scalar(select(ImportBatch))
+
+
+def test_wrong_token_preserves_preview(access, db, seed, monkeypatch):
+    key = server.validate_rows([access])["preview_id"]
+    with monkeypatch.context() as patch:
+        patch.setenv("MCP_API_TOKEN", tokens.issue(db, seed.admin.id))
+        db.commit()
+        assert server.upload_timetable(key) == {"error": "validate_again"}
+    assert "batch_id" in server.upload_timetable(key)
+
+
+def test_separate_token_validations_preserve_owner_preview(access, db, seed, monkeypatch):
+    key = server.validate_rows([access])["preview_id"]
+    with monkeypatch.context() as patch:
+        patch.setenv("MCP_API_TOKEN", tokens.issue(db, seed.admin.id))
+        db.commit()
+        assert server.validate_rows([access])["preview_id"] != key
+    assert "batch_id" in server.upload_timetable(key)
+
+
+def test_latest_preview_replaces_only_own_previous(access):
+    first = server.validate_rows([access])["preview_id"]
+    second = server.validate_rows([access])["preview_id"]
+    assert server.upload_timetable(first) == {"error": "validate_again"}
+    assert "batch_id" in server.upload_timetable(second)
