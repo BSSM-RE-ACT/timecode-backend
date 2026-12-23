@@ -68,19 +68,14 @@ jobs:
       - name: 배포 파일 복사
         run: |
           install -m 644 deploy/compose.prod.yml "$DEPLOY_DIR/compose.prod.yml"
-          install -m 755 deploy/backup.sh "$DEPLOY_DIR/backup.sh"
+          install -m 755 deploy/deploy.sh deploy/backup.sh deploy/backup-offsite.sh "$DEPLOY_DIR/"
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: 이미지 받기·재시작
-        working-directory: ${{ env.DEPLOY_DIR }}
-        # 같은 폴더의 .env 를 compose 가 자동으로 읽음 (토큰 등 치환)
-        run: |
-          docker compose -f compose.prod.yml pull api
-          docker compose -f compose.prod.yml up -d --wait --remove-orphans
-          echo "$IMAGE_TAG" > DEPLOYED_TAG
+        run: '"$DEPLOY_DIR/deploy.sh" api "$IMAGE_TAG"'
       - name: 외부 헬스체크
         run: curl -fsS --retry 10 --retry-delay 3 --retry-all-errors https://timecode.bssm.dev/api/health
       - name: 오래된 이미지 정리
