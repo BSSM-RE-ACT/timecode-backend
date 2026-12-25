@@ -1,0 +1,31 @@
+[금|DAY]
+[목요일|DAY]
+[THU|DAY]
+[7|PERIOD]
+[2교시|PERIOD] (09:40-10:30)
+[제4교시|PERIOD]
+[301|GROUP]
+[2학년2반|GROUP]
+[3-4반|GROUP]
+[데이터베이스|SUBJECT]
+[성공적인 직업생활|SUBJECT]⏎[남궁민|TEACHER]
+[수학Ⅰ|SUBJECT]⏎([문태경|TEACHER])
+[웹프로그래밍|SUBJECT] [서지민|TEACHER] [컴퓨터실2|ROOM]
+[진로|SUBJECT]([권나래|TEACHER])
+[미술|SUBJECT] / [미술실|ROOM]
+[3-1|GROUP]⏎[운영체제|SUBJECT]
+[2-2|GROUP]([확률과 통계|SUBJECT])
+[신동현|TEACHER]T
+[배성호|TEACHER]/[허윤진|TEACHER]
+[시청각실|ROOM]
+[제2전산실|ROOM]
+[수|DAY][3|PERIOD]
+[화|DAY] [6교시|PERIOD]
+종례
+비고
+12:30~13:30
+※ 실습 수업은 실습실에서 합니다
+2026학년도 2학기 [2-1|GROUP]
+[한소희|TEACHER] 교사별 시간표
+[토목일반|SUBJECT]
+[컴퓨터 일반|SUBJECT]⏎[양서진|TEACHER]

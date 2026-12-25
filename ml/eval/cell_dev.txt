@@ -1,0 +1,25 @@
+[월|DAY]
+[화요일|DAY]
+[Wed|DAY]
+[1|PERIOD]
+[3교시|PERIOD]
+[5교시|PERIOD]⏎13:30~14:20
+[1-2|GROUP]
+[1학년 3반|GROUP]
+[수학|SUBJECT]
+[국어|SUBJECT]⏎[김민준|TEACHER]
+[프로그래밍|SUBJECT]⏎[오건우|TEACHER]⏎[실습실1|ROOM]
+[영어|SUBJECT]([정하늘|TEACHER])
+[통합과학|SUBJECT]/[윤재원|TEACHER]
+[체육|SUBJECT]([체육관|ROOM])
+[1-1|GROUP] [한국사|SUBJECT]
+[2-3|GROUP]⏎[자료구조|SUBJECT]⏎[실습실2|ROOM]
+[박지훈|TEACHER]
+[이서연|TEACHER], [조수아|TEACHER]
+[음악실|ROOM]
+[월|DAY][1|PERIOD]
+점심시간
+합계
+2027학년도 1학기 시간표
+[1-4|GROUP] 시간표
+[장예린|TEACHER] 선생님 시간표
