@@ -417,6 +417,9 @@ def other(r: random.Random) -> list[Piece]:
         return question(r)
     if kind < 0.9:
         return [(r.choice(OTHER) + say(r, "||?|!| 부탁해"), "")]
+    if kind < 0.92:  # 아래 줄들의 날짜
+        title = say(r, "| 시간표 변경사항| 변경사항| 시간표 변경 안내| 변경 안내|:| 일정| 시간표")
+        return [(date(r), "DATE"), (title, "")]
     if kind < 0.95:
         ask = say(r, " 연락처 알려줘| 누구야| 담당 과목이 뭐야| 이메일")
         return [*teacher(r), (ask, "")]
@@ -439,10 +442,22 @@ AFTER = """ 확인 부탁드려요| 빨리 좀 봐 주세요| 알려 주시면 �
 ).split("|")
 
 
+def without_date(pieces: list[Piece]) -> list[Piece]:
+    """날짜를 위 줄에 한 번만 적고 아래에 '1-3 2교시랑 5교시 교체'처럼 쓰는 글"""
+    out: list[Piece] = []
+    for i, (text, tag) in enumerate(pieces):
+        after_date = i and pieces[i - 1][1] == "DATE" and not tag
+        if tag != "DATE" and not (after_date and text in (" ", "에", "은", "날", "까지")):
+            out.append((text if out else text.lstrip(" ,/"), tag))
+    return [p for p in out if p[0]]
+
+
 def example(r: random.Random) -> tuple[str, list[str], str]:
     """(문장, 글자마다의 꼬리표, 종류)"""
     intent = r.choices(INTENTS, (30, 17, 15, 18, 15, 22))[0]
     pieces = [p for p in MAKERS[intent](r) if p[0]]
+    if intent != "other" and r.random() < 0.2:
+        pieces = without_date(pieces)
     # 앞뒤에 붙는 말. 이름이 아닌 보통 말도 많이 보여 준다
     if r.random() < 0.25:
         pieces.insert(0, (r.choice(BEFORE), ""))

@@ -183,7 +183,19 @@ def test_split_text() -> None:
         "12. 28. 3교시 휴강",
         "1-2 휴강",
     ]
-    assert split_text("1. 12/28 1-1 휴강") == ["12/28 1-1 휴강"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["12/28 1-1 휴강", "6교시 휴강", "6 교시 휴강", "1-3 2교시 휴강", "28일 휴강", "김선생 출장"],
+)
+def test_list_number_is_removed(line: str) -> None:
+    assert split_text(f"2. {line}") == split_text(f"2) {line}") == [line]
+
+
+@pytest.mark.parametrize("line", ["12. 28. 휴강", "12. 28 휴강", "12. 28(월) 휴강", "12.28 휴강"])
+def test_date_is_not_a_list_number(line: str) -> None:
+    assert split_text(line) == [line]
 
 
 def test_drafts_take_the_date_above(db: Session, s: SimpleNamespace) -> None:
