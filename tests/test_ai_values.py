@@ -27,6 +27,10 @@ FRI = dt.date(2026, 12, 25)
         ("12/28", "2026-12-28"),
         ("12월 28일(월)", "2026-12-28"),
         ("1/5", "2027-01-05"),
+        ("11/18", "2026-11-18"),
+        ("9/1", "2026-09-01"),
+        ("8/26", "2026-08-26"),
+        ("3/2", "2027-03-02"),
         ("28일", "2026-12-28"),
         ("4일", "2027-01-04"),
         ("2027-03-02", "2027-03-02"),
@@ -130,3 +134,13 @@ def test_trained_model_score(name: str) -> None:
     if not (WEIGHTS / f"{name.split('_')[0]}.npz").exists():
         pytest.skip("학습된 모델이 아직 없음 (ml/README.md)")
     assert score(name)["모두 맞음"] >= 0.8
+
+
+def test_date_before_new_year() -> None:
+    """1월에 말한 12/28은 지난달이다"""
+    assert parse_dates("12/28", dt.date(2027, 1, 5)) == [dt.date(2026, 12, 28)]
+
+
+def test_date_from_first_day_of_term() -> None:
+    """학기 말에도 그 학기 첫 주는 지난 날이다"""
+    assert parse_dates("3/2", dt.date(2027, 7, 20)) == [dt.date(2027, 3, 2)]
