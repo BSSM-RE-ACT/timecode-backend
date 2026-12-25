@@ -46,12 +46,10 @@ def _date(year: int, month: int, day: int) -> dt.date | None:
 
 
 def _month_day(month: int, day: int, today: dt.date) -> dt.date | None:
-    """연도를 안 쓰면 한 학기(넉 달) 안에 지난 날은 지난 날로, 아니면 처음 오는 날로 본다."""
-    for year in (today.year - 1, today.year, today.year + 1):
-        found = _date(year, month, day)
-        if found and found >= today - dt.timedelta(days=120):
-            return found
-    return None
+    """연도를 안 쓰면 오늘과 가장 가까운 날로 본다. 지난 날도 될 수 있다."""
+    years = (today.year - 1, today.year, today.year + 1)
+    found = [d for year in years if (d := _date(year, month, day))]
+    return min(found, key=lambda d: abs(d - today), default=None)
 
 
 def _day_only(day: int, today: dt.date) -> dt.date | None:
