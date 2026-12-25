@@ -1,9 +1,18 @@
-"""권한 체크 뼈대. 실제 JWT 검증은 BE-1(인증) 담당이 채운다."""
+"""교직원 세션과 권한 확인."""
 
 from collections.abc import Callable
 from typing import Literal
 
 from fastapi import Depends, HTTPException, Request, status
+
+from app.api.routes.auth import (
+    ACCESS_COOKIE,
+    REFRESH_COOKIE,
+    authenticated_account,
+    request_cookie,
+    verify_admin_host,
+    verify_origin,
+)
 
 Role = Literal["teacher", "staff", "admin", "super_admin"]
 
@@ -17,14 +26,31 @@ class CurrentUser:
 
 
 def get_current_user(request: Request) -> CurrentUser:
-    # TODO(TCB): Authorization 헤더 / 쿠키의 access JWT 검증
-    raise HTTPException(status.HTTP_401_UNAUTHORIZED, "로그인이 필요합니다")
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        verify_origin(request)
+    account = authenticated_account(
+        request.cookies.get(ACCESS_COOKIE), request.cookies.get(REFRESH_COOKIE)
+    )
+    return CurrentUser(account["id"], account["email"], account["name"], account["roles"])
 
 
-def require_role(*roles: Role) -> Callable[..., CurrentUser]:
+def get_admin_user(request: Request) -> CurrentUser:
+    verify_admin_host(request)
+    verify_origin(request, "admin")
+    account = authenticated_account(
+        request_cookie(request, ACCESS_COOKIE, "admin"),
+        request_cookie(request, REFRESH_COOKIE, "admin"),
+        "admin",
+    )
+    return CurrentUser(account["id"], account["email"], account["name"], account["roles"])
+
+
+def require_role(*roles: Role, admin_session: bool = False) -> Callable[..., CurrentUser]:
     """사용 예: `user = Depends(require_role("admin"))`"""
 
-    def checker(user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
+    authenticate = get_admin_user if admin_session else get_current_user
+
+    def checker(user: CurrentUser = Depends(authenticate)) -> CurrentUser:
         if not set(roles) & set(user.roles):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "권한이 없습니다")
         return user

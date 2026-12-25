@@ -71,9 +71,8 @@ class Schedule:
         return cell.group_id == group_id or group_id in self.parents.get(cell.group_id, ())
 
 
-def load_schedule(db: Session, start: dt.date, end: dt.date) -> Schedule:
-    s = Schedule()
-
+def days_off(db: Session, start: dt.date, end: dt.date) -> set[dt.date]:
+    """기간 안의 공휴일과 방학."""
     off = set(db.scalars(select(Holiday.date).where(Holiday.date.between(start, end))))
     vacations = db.scalars(
         select(AcademicEvent).where(
@@ -81,7 +80,16 @@ def load_schedule(db: Session, start: dt.date, end: dt.date) -> Schedule:
             AcademicEvent.start_date <= end,
             AcademicEvent.end_date >= start,
         )
-    ).all()
+    )
+    for v in vacations:
+        off.update(days_between(max(start, v.start_date), min(end, v.end_date)))
+    return off
+
+
+def load_schedule(db: Session, start: dt.date, end: dt.date) -> Schedule:
+    s = Schedule()
+
+    off = days_off(db, start, end)
     terms = db.scalars(
         select(Term)
         .where(Term.start_date <= end, Term.end_date >= start)
@@ -89,7 +97,7 @@ def load_schedule(db: Session, start: dt.date, end: dt.date) -> Schedule:
     ).all()
     term_slots = {t.id: list_slots(db, term_id=t.id) for t in terms}
     for day in days_between(start, end):
-        if day in off or any(v.start_date <= day <= v.end_date for v in vacations):
+        if day in off:
             continue
         term = next((t for t in terms if t.start_date <= day <= t.end_date), None)
         if term is not None:

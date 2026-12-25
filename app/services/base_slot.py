@@ -1,5 +1,6 @@
 """기본 시간표(BaseSlot) CRUD. 합반(slot_groups)·팀티칭(slot_teachers)도 함께 다룬다."""
 
+import datetime as dt
 from collections import defaultdict
 from collections.abc import Sequence
 
@@ -77,10 +78,16 @@ def list_slots(
     weekday: int | None = None,
     group_id: int | None = None,
     teacher_id: int | None = None,
+    start: dt.date | None = None,
+    end: dt.date | None = None,
 ) -> list[BaseSlotRead]:
     q = select(BaseSlot).order_by(BaseSlot.weekday, BaseSlot.period_number, BaseSlot.id)
     if term_id is not None:
         q = q.where(BaseSlot.term_id == term_id)
+    if start is not None:
+        q = q.where(BaseSlot.effective_to.is_(None) | (BaseSlot.effective_to >= start))
+    if end is not None:
+        q = q.where(BaseSlot.effective_from <= end)
     if weekday is not None:
         q = q.where(BaseSlot.weekday == weekday)
     if group_id is not None:

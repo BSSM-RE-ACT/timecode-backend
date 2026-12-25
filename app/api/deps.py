@@ -5,23 +5,30 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
+from app.api.routes.auth import ACCESS_COOKIE, request_cookie
 from app.core.db import get_db
-from app.core.security import CurrentUser, get_current_user, require_role
+from app.core.security import CurrentUser, get_admin_user, get_current_user, require_role
 from app.services.common import InvalidError
 
 DbDep = Annotated[Session, Depends(get_db)]
 # 시간표 쓰기 권한
-EditorDep = Annotated[CurrentUser, Depends(require_role("admin", "super_admin"))]
+EditorDep = Annotated[
+    CurrentUser, Depends(require_role("admin", "super_admin", admin_session=True))
+]
 
 
 def get_viewer(request: Request) -> CurrentUser | None:
-    """누구나 볼 수 있는 조회용. 로그인하지 않았으면 None."""
-    try:
-        return get_current_user(request)
-    except HTTPException as e:
-        if e.status_code in (401, 403):
-            return None
-        raise
+    """누구나 볼 수 있는 조회용. 교직원·관리자 세션이 둘 다 없으면 None."""
+    sessions = [get_current_user]
+    if request_cookie(request, ACCESS_COOKIE, "admin"):
+        sessions.append(get_admin_user)
+    for authenticate in sessions:
+        try:
+            return authenticate(request)
+        except HTTPException as e:
+            if e.status_code not in (401, 403):
+                raise
+    return None
 
 
 ViewerDep = Annotated[CurrentUser | None, Depends(get_viewer)]

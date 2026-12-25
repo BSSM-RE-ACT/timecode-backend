@@ -12,8 +12,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_viewer
+from app.core.config import get_settings
 from app.core.db import engine, get_db
-from app.core.security import CurrentUser, get_current_user
+from app.core.security import CurrentUser, get_admin_user
 from app.main import app
 from app.models.tables import Group, GroupType, Room, Subject, Teacher, Term, User
 
@@ -51,7 +52,7 @@ def seed(db: Session) -> SimpleNamespace:
 
 def _login(user: User) -> None:
     current = CurrentUser(user.id, user.email, user.name, user.roles)
-    app.dependency_overrides[get_current_user] = lambda: current
+    app.dependency_overrides[get_admin_user] = lambda: current
     app.dependency_overrides[get_viewer] = lambda: current
 
 
@@ -59,7 +60,13 @@ def _login(user: User) -> None:
 def anon(db: Session) -> Iterator[TestClient]:
     """로그인 안 한 클라이언트."""
     app.dependency_overrides[get_db] = lambda: db
-    yield TestClient(app)
+    settings = get_settings()
+    original = settings.admin_google_redirect_uri
+    settings.admin_google_redirect_uri = "http://testserver/api/admin/auth/google/callback"
+    try:
+        yield TestClient(app)
+    finally:
+        settings.admin_google_redirect_uri = original
     app.dependency_overrides.clear()
 
 
