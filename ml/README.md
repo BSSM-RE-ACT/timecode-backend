@@ -28,7 +28,7 @@ uv run python -m ml.evaluate                 # 채점
 | --- | --- |
 | `words.py` | 가상 이름 음절, 과목·교실·사유 낱말 |
 | `sentences.py`, `cells.py` | 문장·셀 생성기. 학습 중에 계속 새로 만들어서 저장하는 데이터 파일은 없다 |
-| `eval/*_dev.txt` | 연습 문제. 학습 중 점수와 생성기를 고칠 때 본다 |
+| `eval/*_dev.txt` | 연습 문제 (`sentence_ask_*`는 시간표 물어보기). 학습 중 점수와 생성기를 고칠 때 본다 |
 | `eval/*_test.txt` | 시험 문제. 마지막 점수만 잰다. 이걸 보고 생성기를 고치지 않는다 |
 
 잘못 알아듣는 문장이 나오면 이름을 가상 이름으로 바꿔 `eval/sentence_dev.txt`에 추가하고,
