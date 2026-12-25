@@ -13,8 +13,17 @@ from dataclasses import dataclass, field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.ai.exact import Vocabulary, confirm, leftovers
 from app.ai.model import MAX_CHARS, Parsed, Span, sentence_tagger
-from app.ai.values import WEEKDAYS, GroupRef, key, parse_dates, parse_groups, parse_periods
+from app.ai.values import (
+    WEEKDAYS,
+    GroupRef,
+    key,
+    parse_dates,
+    parse_groups,
+    parse_periods,
+    week_word,
+)
 from app.core.config import get_settings
 from app.models.tables import ChangeScope, ChangeType, Group, GroupType, Room, Subject, Teacher
 from app.schemas.assistant import (
@@ -88,6 +97,14 @@ class Names:
     def classes(self) -> list[Group]:
         return [g for g in self.groups.values() if g.type == GroupType.class_]
 
+    def vocabulary(self, teachers: bool = True) -> Vocabulary:
+        return Vocabulary(
+            subjects=self.subjects.values(),
+            rooms=self.rooms.values(),
+            teachers=self.teachers.values() if teachers else (),
+            is_group=lambda text: any(self.find_groups(ref) for ref in parse_groups(text)),
+        )
+
     def find_teachers(self, text: str) -> list[int]:
         """전체 이름 → 성이나 이름만 → 포함하는 이름 순으로 처음 걸리는 것들"""
         text = key(text)
@@ -155,9 +172,17 @@ class Draft:
         self.groups = list(dict.fromkeys(self.groups))
 
     def _read_date(self, text: str) -> str | None:
+        # '다음 주 월요일이랑 수요일'의 수요일도 다음 주다
+        week = week_word(text)
+        if not week and self._week and re.match(rf"[{WEEKDAYS}](?:요일|욜|$)", text):
+            text = f"{self._week} {text}"
+        self._week = week or self._week
         found = parse_dates(text, self.today)
         if not found:
             self.questions.append(f"'{text}'이(가) 며칠인지 모르겠어요. 12/28처럼 적어 주세요.")
+            return None
+        if why := self._unsure(text, found[0]):
+            self.questions.append(why)
             return None
         self.dates += found
         # 날짜를 뒤에 말했으면(3교시 내일) 앞의 교시도 이 날짜로 본다
@@ -165,7 +190,17 @@ class Draft:
         self._last_date = found[0]
         return day_name(found[0]) + (f"~{day_name(found[-1])}" if len(found) > 1 else "")
 
+    def _unsure(self, text: str, day: dt.date) -> str | None:
+        """'12/28(화)'인데 월요일이거나, 17일에 '16일'이라고 해서 어제인지 다음 달인지 모를 때"""
+        said = re.match(rf"[^(~∼–]*\d\s*일?\s*\(?([{WEEKDAYS}])(?:요일|\))", text)
+        if said and said[1] != WEEKDAYS[day.weekday()]:
+            return f"'{text}'의 날짜와 요일이 달라요. {day_name(day)}인가요?"
+        if re.match(r"\d{1,2}일", text) and 0 < self.today.day - day.day <= 14:
+            return f"'{text}'이(가) 몇 월인지 모르겠어요. {day.month}/{day.day}처럼 적어 주세요."
+        return None
+
     _last_date: dt.date | None = None
+    _week: str | None = None
 
     def _read_period(self, text: str) -> str | None:
         found = parse_periods(text, self.max_period)
@@ -430,7 +465,9 @@ def draft_from(
     date: Span | None = None,
 ) -> AssistantDraft:
     """모델이 읽은 결과 → 초안. date는 문장에 날짜가 없을 때 쓸, 위 줄에서 말한 날짜"""
-    d = Draft(db, names or Names.load(db), today, get_settings().max_period)
+    names = names or Names.load(db)
+    parsed = confirm(parsed, names.vocabulary())
+    d = Draft(db, names, today, get_settings().max_period)
     intent = parsed.intent or "other"
     if intent == "other" or parsed.confidence < MIN_CONFIDENCE:
         d.questions.append(HELP)
@@ -439,6 +476,7 @@ def draft_from(
         d.read([date, *parsed.spans] if carried else parsed.spans)
         if carried:
             d.notes.append(f"날짜가 없어서 위에 적힌 '{date.text}'로 봤어요.")
+        d.notes += [f"'{word}'은(는) 못 읽었어요. 확인해 주세요." for word in leftovers(parsed)]
         if not d.dates and not any(u.label == "날짜" for u in d.understood):
             d.questions.append("날짜를 알려 주세요. 예: 내일, 12/28, 다음 주 화요일")
         if not d.questions:
@@ -490,12 +528,13 @@ def drafts_from(
 ) -> AssistantDrafts:
     """한 건씩 나눈 글 → 초안들. 날짜가 없는 줄은 위 줄의 날짜를 쓴다."""
     names, date = Names.load(db), None
+    words = names.vocabulary()
     result = AssistantDrafts(items=[], skipped=[])
     for text in texts:
         if len(text) > MAX_CHARS:
             result.skipped.append(text)
             continue
-        parsed = read(text)
+        parsed = confirm(read(text), words)
         said = [s for s in parsed.spans if s.label == "DATE"]
         if _is_header(parsed) and parse_dates(said[0].text, today):
             date = said[0]

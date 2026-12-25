@@ -70,6 +70,38 @@ def test_teacher_names_need_login(db: Session, s: SimpleNamespace) -> None:  # n
     assert len(ask(db, q.format("김선생"), staff=True).lessons) == 2
 
 
+def test_asks_back_instead_of_guessing(db: Session, s: SimpleNamespace) -> None:  # noqa: F811
+    for text, why in (
+        ("1-1 내일 2교시 말고 1교시", "'말고'"),
+        ("1-1 내일 플밍", "'플밍'"),
+        ("1-1 3/9(화) 1교시", "요일이 달라요"),
+        ("1-1 테스트수학쌤 내일 수업", "누구인지"),
+        ("1-9 내일 1교시", "'1-9'"),
+    ):
+        a = ask(db, text)
+        assert a.answer is None and a.lessons == [], text
+        assert why in " ".join(a.questions), text
+    # 두 사람을 말하면 한 사람만 골라 답하지 않는다
+    two = ask(db, "[김선생|TEACHER] [이선생|NEW] 내일 수업", staff=True)
+    assert "한 분씩" in " ".join(two.questions)
+
+
+def test_model_mistakes_are_corrected(db: Session, s: SimpleNamespace) -> None:  # noqa: F811
+    a = ask(db, "[1-1 내일|SUBJECT] [1교시|DATE] 뭐야?")
+    assert a.answer == "3/9(월) 1교시 1학년 1반: 테스트수학 (김○생 선생님)"
+
+
+def test_name_is_hidden_even_if_the_model_misses_it(db: Session, s: SimpleNamespace) -> None:  # noqa: F811
+    real, fake = (ask(db, f"{name} 선생님 내일 수업") for name in ("김선생", "홍길동"))
+    assert real.questions == [STAFF_ONLY] == fake.questions
+
+
+def test_days_apart_are_listed(db: Session, s: SimpleNamespace) -> None:  # noqa: F811
+    # 뒤의 '수요일'도 다음 주다
+    a = ask(db, "1-1 다음 주 월요일이랑 수요일 7교시")
+    assert a.answer.startswith("3/9(월), 3/11(수) 7교시")
+
+
 def test_own_lessons_of_teacher(db: Session, s: SimpleNamespace) -> None:  # noqa: F811
     who = {"staff": True, "my_teacher": s.t2.id}
     assert [x.group for x in ask(db, "[내일|DATE] 내 수업", my_class="1-1", **who).lessons] == [

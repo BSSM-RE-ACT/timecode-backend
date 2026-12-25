@@ -8,6 +8,7 @@ WEEKDAYS = "월화수목금토일"
 _EN_DAYS = ("mon", "tue", "wed", "thu", "fri")
 _RELATIVE = (  # 긴 말부터 본다 (내일모레 > 내일)
     ("내일모레", 2),
+    ("낼모레", 2),
     ("오늘", 0),
     ("금일", 0),
     ("내일", 1),
@@ -15,6 +16,9 @@ _RELATIVE = (  # 긴 말부터 본다 (내일모레 > 내일)
     ("낼", 1),
     ("모레", 2),
     ("글피", 3),
+    ("그저께", -2),
+    ("그제", -2),
+    ("어제", -1),
 )
 _WEEKS = (
     ("다다음주", 2),
@@ -23,6 +27,8 @@ _WEEKS = (
     ("차주", 1),
     ("이번주", 0),
     ("금주", 0),
+    ("지난주", -1),
+    ("저번주", -1),
 )
 _RANGE = re.compile(r"부터|~|∼|–|에서")
 MAX_RANGE_DAYS = 14
@@ -79,6 +85,12 @@ def _one_date(text: str, today: dt.date) -> dt.date | None:
         # 주를 안 말하면 앞으로 처음 오는 그 요일
         return found + dt.timedelta(days=7) if week is None and found < today else found
     return None
+
+
+def week_word(text: str) -> str | None:
+    """'다음 주 월요일' → '다음주'"""
+    text = _squash(text)
+    return next((word for word, _ in _WEEKS if word in text), None)
 
 
 def parse_dates(text: str, today: dt.date) -> list[dt.date]:
