@@ -5,32 +5,37 @@
 """
 
 import datetime as dt
+import re
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.ai.model import Parsed, Span, sentence_tagger
+from app.ai.model import MAX_CHARS, Parsed, Span, sentence_tagger
 from app.ai.values import WEEKDAYS, GroupRef, key, parse_dates, parse_groups, parse_periods
 from app.core.config import get_settings
 from app.models.tables import ChangeScope, ChangeType, Group, GroupType, Room, Subject, Teacher
 from app.schemas.assistant import (
     AssistantDraft,
+    AssistantDrafts,
     DraftChange,
+    DraftItem,
     DraftSwap,
     NoticeRead,
     Understood,
 )
 from app.schemas.change import CellRef, CellSwap, ChangeCreate
 from app.schemas.free import FreeTeacher
+from app.services.common import InvalidError
 from app.services.free import free_teachers
 from app.services.overlay import Cell, CellStatus
 from app.services.schedule import Schedule, load_schedule
 from app.services.timetable_read import mask_teacher
 
 MAX_CHANGES = 50  # ChangeBatch와 같다
+MAX_LINES = 40
 MIN_CONFIDENCE = 0.5
 LABELS = {
     "DATE": "날짜",
@@ -413,14 +418,23 @@ class Draft:
         )
 
 
-def draft_from(db: Session, parsed: Parsed, today: dt.date) -> AssistantDraft:
-    """모델이 읽은 결과 → 초안"""
-    d = Draft(db, Names.load(db), today, get_settings().max_period)
+def draft_from(
+    db: Session,
+    parsed: Parsed,
+    today: dt.date,
+    names: Names | None = None,
+    date: Span | None = None,
+) -> AssistantDraft:
+    """모델이 읽은 결과 → 초안. date는 문장에 날짜가 없을 때 쓸, 위 줄에서 말한 날짜"""
+    d = Draft(db, names or Names.load(db), today, get_settings().max_period)
     intent = parsed.intent or "other"
     if intent == "other" or parsed.confidence < MIN_CONFIDENCE:
         d.questions.append(HELP)
     else:
-        d.read(parsed.spans)
+        carried = date is not None and all(x.label != "DATE" for x in parsed.spans)
+        d.read([date, *parsed.spans] if carried else parsed.spans)
+        if carried:
+            d.notes.append(f"날짜가 없어서 위에 적힌 '{date.text}'로 봤어요.")
         if not d.dates and not any(u.label == "날짜" for u in d.understood):
             d.questions.append("날짜를 알려 주세요. 예: 내일, 12/28, 다음 주 화요일")
         if not d.questions:
@@ -441,8 +455,66 @@ def draft_from(db: Session, parsed: Parsed, today: dt.date) -> AssistantDraft:
     )
 
 
-def draft(db: Session, text: str, today: dt.date) -> AssistantDraft:
-    return draft_from(db, sentence_tagger()(text), today)
+# ---------- 여러 건 ----------
+_KAKAO = re.compile(r"^\[[^\]]+\]\s*\[(?:오전|오후)\s*[\d:]+\]\s*")
+# 날짜(12. 28.)를 머리표(1.)로 잘못 떼지 않는다
+_BULLET = re.compile(
+    r"^\s*(?:[-•·*▶●■□★※]+|[①-⑳]|\d{1,2}\)|\d{1,2}\.(?=\s+\D|\s+\d+\s*[월일/-]))\s*"
+)
+_SENTENCE = re.compile(r"(?<=[^\d\s][.!?])\s+")
+_HEADER = re.compile(r"[\s:·,.\-()\[\]<>~!]|시간표|변경|사항|안내|공지|일정|입니다|날짜")
+
+
+def split_text(text: str) -> list[str]:
+    """붙여넣은 글 → 한 건씩. 머리표와 카카오톡의 '[이름] [오후 3:12]'는 뗀다."""
+    parts = []
+    for line in map(str.strip, text.splitlines()):
+        if not re.fullmatch(r"-{3,}.*-{3,}", line):  # 카카오톡 날짜 구분선
+            parts += _SENTENCE.split(_BULLET.sub("", _KAKAO.sub("", line)))
+    return [p.strip() for p in parts if p.strip()]
+
+
+def _is_header(parsed: Parsed) -> bool:
+    """'12월 28일(월) 변경사항'처럼 날짜만 있는 줄"""
+    if [s.label for s in parsed.spans] != ["DATE"]:
+        return False
+    [span] = parsed.spans
+    return not _HEADER.sub("", parsed.text[: span.start] + parsed.text[span.end :])
+
+
+def drafts_from(
+    db: Session, texts: list[str], today: dt.date, read: Callable[[str], Parsed]
+) -> AssistantDrafts:
+    """한 건씩 나눈 글 → 초안들. 날짜가 없는 줄은 위 줄의 날짜를 쓴다."""
+    names, date = Names.load(db), None
+    result = AssistantDrafts(items=[], skipped=[])
+    for text in texts:
+        if len(text) > MAX_CHARS:
+            result.skipped.append(text)
+            continue
+        parsed = read(text)
+        said = [s for s in parsed.spans if s.label == "DATE"]
+        if _is_header(parsed) and parse_dates(said[0].text, today):
+            date = said[0]
+            continue
+        # 인사말이나 '보강 부탁드려요'처럼 뜻만 있는 줄은 넘긴다
+        about = any(s.label != "REASON" for s in parsed.spans)
+        known = parsed.intent not in (None, "other") and parsed.confidence >= MIN_CONFIDENCE
+        if len(texts) > 1 and not (about and known):
+            result.skipped.append(text)
+            continue
+        draft = draft_from(db, parsed, today, names, date)
+        result.items.append(DraftItem(text=text, draft=draft))
+        if said and parse_dates(said[0].text, today):
+            date = said[0]
+    return result
+
+
+def drafts(db: Session, text: str, today: dt.date) -> AssistantDrafts:
+    texts = split_text(text)
+    if len(texts) > MAX_LINES:
+        raise InvalidError(f"한 번에 {MAX_LINES}줄까지 읽을 수 있어요. 나눠서 붙여넣어 주세요")
+    return drafts_from(db, texts, today, sentence_tagger())
 
 
 # ---------- 안내문 ----------

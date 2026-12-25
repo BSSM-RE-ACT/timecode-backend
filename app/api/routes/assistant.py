@@ -7,7 +7,7 @@ from fastapi import APIRouter, File, HTTPException, Response, UploadFile, status
 from app.ai.model import WEIGHTS
 from app.api.deps import DbDep, EditorDep
 from app.core.config import get_settings
-from app.schemas.assistant import AssistantAsk, AssistantDraft, NoticeRead, SheetExport, SheetFit
+from app.schemas.assistant import AssistantAsk, AssistantDrafts, NoticeRead, SheetExport, SheetFit
 from app.services import assistant, sheet_fit
 from app.services.timetable_xlsx import MAX_FILE_BYTES
 
@@ -22,12 +22,12 @@ def need_model(name: str) -> None:
         )
 
 
-@router.post("/draft", responses={503: {"description": "학습된 모델이 없음"}})
-def draft(data: AssistantAsk, db: DbDep, editor: EditorDep) -> AssistantDraft:
-    """말로 적은 변경 → 초안. 저장하지 않는다."""
+@router.post("/drafts", responses={503: {"description": "학습된 모델이 없음"}})
+def drafts(data: AssistantAsk, db: DbDep, editor: EditorDep) -> AssistantDrafts:
+    """말로 적은 변경(여러 줄 가능) → 줄마다 초안. 저장하지 않는다."""
     need_model("sentence")
     today = dt.datetime.now(ZoneInfo(get_settings().tz)).date()
-    return assistant.draft(db, data.text, today)
+    return assistant.drafts(db, data.text, today)
 
 
 @router.get("/notice")
