@@ -8,6 +8,7 @@ dependencies = [
     "alembic>=1.20.1",
     "fastapi[standard]>=0.162.5",
     "mcp>=1.12,<2",
+    "numpy>=2.5.5",
     "openpyxl>=3.1,<4",
     "psycopg[binary]>=3.3.9",
     "pydantic-settings>=2.16.2",
@@ -31,6 +32,12 @@ target-version = "py313"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "ASYNC"]
+
+[tool.ruff.lint.per-file-ignores]
+# 학습용 낱말·말투 목록은 한 줄에 몰아 적는다
+"ml/words.py" = ["E501", "SIM905"]
+"ml/sentences.py" = ["E501"]
+"ml/cells.py" = ["E501", "SIM905"]
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Path", "fastapi.Body"]

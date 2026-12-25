@@ -3031,10 +3031,274 @@
           }
         }
       }
+    },
+    "/api/admin/assistant/draft": {
+      "post": {
+        "tags": [
+          "admin assistant"
+        ],
+        "summary": "Draft",
+        "description": "말로 적은 변경 → 초안. 저장하지 않는다.",
+        "operationId": "draft_api_admin_assistant_draft_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantDraft"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "학습된 모델이 없음"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/assistant/notice": {
+      "get": {
+        "tags": [
+          "admin assistant"
+        ],
+        "summary": "Notice",
+        "description": "그날 저장된 변경으로 쓴 안내문. 모델을 쓰지 않는다.",
+        "operationId": "notice_api_admin_assistant_notice_get",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/assistant/sheet": {
+      "post": {
+        "tags": [
+          "admin assistant"
+        ],
+        "summary": "Fit Sheet",
+        "description": "다른 모양의 시간표 엑셀 → 기본시간표 양식의 줄들. 저장하지 않는다.",
+        "operationId": "fit_sheet_api_admin_assistant_sheet_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_fit_sheet_api_admin_assistant_sheet_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SheetFit"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "학습된 모델이 없음"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/assistant/sheet/export": {
+      "post": {
+        "tags": [
+          "admin assistant"
+        ],
+        "summary": "Export Sheet",
+        "description": "확인한 줄들 → 양식 xlsx. /admin/import/dry-run과 commit에 그대로 올린다.",
+        "operationId": "export_sheet_api_admin_assistant_sheet_export_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SheetExport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AssistantAsk": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Text",
+            "description": "예: 내일 3교시 김민준 선생님 출장"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "AssistantAsk"
+      },
+      "AssistantDraft": {
+        "properties": {
+          "intent": {
+            "type": "string",
+            "enum": [
+              "substitute",
+              "cancel",
+              "room",
+              "swap",
+              "event",
+              "other"
+            ],
+            "title": "Intent"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "understood": {
+            "items": {
+              "$ref": "#/components/schemas/Understood"
+            },
+            "type": "array",
+            "title": "Understood"
+          },
+          "questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Questions",
+            "description": "더 알려 줘야 하는 것. 비어 있으면 바로 확인 가능"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes",
+            "description": "알려 줄 것 (그날 수업 없음 등)"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/DraftChange"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "swap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftSwap"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "intent",
+          "confidence",
+          "understood",
+          "questions",
+          "notes",
+          "changes"
+        ],
+        "title": "AssistantDraft",
+        "description": "저장하지 않은 초안. /changes/batch 또는 /changes/swap으로 사람이 확인하고 저장한다."
+      },
       "Audit": {
         "properties": {
           "id": {
@@ -3824,6 +4088,20 @@
         ],
         "title": "Body_dry_run_api_admin_import_dry_run_post"
       },
+      "Body_fit_sheet_api_admin_assistant_sheet_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_fit_sheet_api_admin_assistant_sheet_post"
+      },
       "CellDiff": {
         "properties": {
           "date": {
@@ -4566,6 +4844,55 @@
         ],
         "title": "Device"
       },
+      "DraftChange": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "예: 12/28(월) 3교시 1학년 2반 수학 · 김민준"
+          },
+          "change": {
+            "$ref": "#/components/schemas/ChangeCreate",
+            "description": "보강이면 new_teacher_id를 골라 채운 뒤 등록한다"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/FreeTeacher"
+            },
+            "type": "array",
+            "title": "Candidates",
+            "description": "보강 후보. 같은 과목 먼저, 그날 시수가 적은 순"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "change"
+        ],
+        "title": "DraftChange"
+      },
+      "DraftSwap": {
+        "properties": {
+          "source_label": {
+            "type": "string",
+            "title": "Source Label"
+          },
+          "target_label": {
+            "type": "string",
+            "title": "Target Label"
+          },
+          "swap": {
+            "$ref": "#/components/schemas/CellSwap"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_label",
+          "target_label",
+          "swap"
+        ],
+        "title": "DraftSwap"
+      },
       "FreeRoom": {
         "properties": {
           "id": {
@@ -5162,6 +5489,32 @@
         ],
         "title": "NamedItem"
       },
+      "NoticeRead": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "바뀐 칸 수"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "복사해서 쓰는 안내문. 교사 이름은 가린다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "count",
+          "text"
+        ],
+        "title": "NoticeRead"
+      },
       "PushLogView": {
         "properties": {
           "id": {
@@ -5282,6 +5635,124 @@
           "warning"
         ],
         "title": "Severity"
+      },
+      "SheetExport": {
+        "properties": {
+          "term_code": {
+            "type": "string",
+            "maxLength": 50,
+            "title": "Term Code"
+          },
+          "effective_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Effective From"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SheetRow"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "term_code",
+          "effective_from",
+          "rows"
+        ],
+        "title": "SheetExport"
+      },
+      "SheetFit": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SheetRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "unknown": {
+            "items": {
+              "$ref": "#/components/schemas/UnknownValue"
+            },
+            "type": "array",
+            "title": "Unknown"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes",
+            "description": "읽지 못한 칸 등"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "unknown",
+          "notes"
+        ],
+        "title": "SheetFit"
+      },
+      "SheetRow": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Source",
+            "description": "원본 위치. 예: 1학년!C4",
+            "default": ""
+          },
+          "day": {
+            "type": "string",
+            "maxLength": 10,
+            "title": "Day"
+          },
+          "period": {
+            "type": "integer",
+            "maximum": 7.0,
+            "minimum": 1.0,
+            "title": "Period"
+          },
+          "group": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Group"
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Subject"
+          },
+          "teacher": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Teacher",
+            "description": "여러 명이면 쉼표로 나눔",
+            "default": ""
+          },
+          "room": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Room",
+            "description": "비면 홈교실",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "period",
+          "group",
+          "subject"
+        ],
+        "title": "SheetRow",
+        "description": "기본시간표 양식의 한 줄"
       },
       "Subscription": {
         "properties": {
@@ -5591,6 +6062,78 @@
           "last_used_at"
         ],
         "title": "TokenView"
+      },
+      "Understood": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "날짜·교시·학급 등"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "문장에 쓰인 말"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value",
+            "description": "읽은 값. 못 읽었으면 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "text",
+          "value"
+        ],
+        "title": "Understood",
+        "description": "문장에서 찾아낸 말과 실제로 읽은 값. 사람이 맞는지 확인하는 용도."
+      },
+      "UnknownValue": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "group",
+              "subject",
+              "teacher",
+              "room"
+            ],
+            "title": "Field"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "suggestions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Suggestions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "text",
+          "count",
+          "suggestions"
+        ],
+        "title": "UnknownValue",
+        "description": "기준 데이터에 없는 이름. 사람이 고를 때까지 원본 글자를 그대로 둔다."
       },
       "UserView": {
         "properties": {

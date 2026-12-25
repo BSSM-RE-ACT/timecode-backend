@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Request
 
 from app.api.deps import DbDep
 from app.api.routes import (
+    assistant,
     auth,
     base_slots,
     board,
@@ -39,3 +40,4 @@ api_router.include_router(board.router)
 api_router.include_router(free.router)
 api_router.include_router(compare.router)
 api_router.include_router(warnings.router)
+api_router.include_router(assistant.router)

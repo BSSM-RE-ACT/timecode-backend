@@ -1,0 +1,326 @@
+"""AI 도우미: 초안·안내문·엑셀 양식. 모델이 읽은 결과는 손으로 넣어 학습과 상관없이 확인한다."""
+
+import datetime as dt
+import re
+from io import BytesIO
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+from openpyxl import Workbook, load_workbook
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.ai.model import Parsed, Span
+from app.models.tables import Change, Group, Teacher
+from app.schemas.assistant import AssistantDraft
+from app.services import sheet_fit
+from app.services.assistant import draft_from, notice
+from app.services.common import InvalidError
+from tests.test_conflicts import MON, URL, change, slots  # noqa: F401
+
+BASE = "/api/admin/assistant"
+TODAY = MON - dt.timedelta(days=1)
+
+
+def ask(db: Session, intent: str, marked: str, confidence: float = 0.9) -> AssistantDraft:
+    """'[내일|DATE] 휴강'처럼 답을 적어 둔 문장"""
+    text, spans, at = "", [], 0
+    for m in re.finditer(r"\[([^|\]]+)\|([A-Z]+)\]", marked):
+        text += marked[at : m.start()]
+        spans.append(Span(m[2], m[1], len(text), len(text) + len(m[1])))
+        text, at = text + m[1], m.end()
+    return draft_from(db, Parsed(text + marked[at:], tuple(spans), intent, confidence), TODAY)
+
+
+@pytest.fixture
+def s(slots: SimpleNamespace, db: Session) -> SimpleNamespace:  # noqa: F811
+    """월 1교시: 1반 수학(김) / 2반 국어(이). 월 2교시: 1반 수학(김)."""
+    slots.g1.code, slots.g1.name = "1-1", "1학년 1반"
+    slots.g2.code, slots.g2.name = "1-2", "1학년 2반"
+    slots.free = Teacher(name="박여유", subjects=["테스트수학"])
+    slots.other = Teacher(name="가여유", subjects=["테스트국어"])
+    db.add_all([slots.free, slots.other])
+    db.commit()
+    return slots
+
+
+# ---------- 보강 ----------
+def test_substitute_covers_every_lesson_of_teacher(db: Session, s: SimpleNamespace) -> None:
+    d = ask(db, "substitute", "[내일|DATE] [김선생|TEACHER] 선생님 [출장|REASON]")
+    assert d.questions == []
+    changes = [c.change for c in d.changes]
+    assert [(c.period_number, c.group_id) for c in changes] == [(1, s.g1.id), (2, s.g1.id)]
+    assert {(c.teacher_id, c.new_teacher_id, c.memo) for c in changes} == {(s.t1.id, None, "출장")}
+    # 1교시에는 이선생이 수업 중이라 빠지고, 같은 과목 교사가 먼저
+    first, second = ([t.id for t in c.candidates] for c in d.changes)
+    assert s.t2.id not in first and s.t2.id in second
+    assert first[0] == s.free.id and s.t1.id not in first + second
+
+
+def test_substitute_with_new_teacher_can_be_saved(
+    client: TestClient, db: Session, s: SimpleNamespace
+) -> None:
+    d = ask(db, "substitute", "[내일|DATE] [1교시|PERIOD] [1-1|GROUP] [박여유|NEW]쌤 보강")
+    body = {"changes": [c.change.model_dump(mode="json") for c in d.changes]}
+    res = client.post(f"{URL}/batch", json=body)
+    assert res.status_code == 201, res.text
+    saved = res.json()["changes"][0]
+    assert (saved["teacher_id"], saved["new_teacher_id"]) == (s.t1.id, s.free.id)
+
+
+def test_teacher_who_does_not_teach_the_lesson_is_the_substitute(
+    db: Session, s: SimpleNamespace
+) -> None:
+    d = ask(db, "substitute", "[내일|DATE] [1교시|PERIOD] [1-1|GROUP] 보강 [박여유|TEACHER]")
+    only = d.changes[0].change
+    assert (only.teacher_id, only.new_teacher_id) == (s.t1.id, s.free.id)
+    d = ask(db, "substitute", "[내일|DATE] [1교시|PERIOD] [1-1|GROUP] [김선생|TEACHER] 출장")
+    only = d.changes[0].change
+    assert (only.teacher_id, only.new_teacher_id) == (s.t1.id, None)
+
+
+def test_busy_new_teacher_is_noted(db: Session, s: SimpleNamespace) -> None:
+    d = ask(db, "substitute", "[내일|DATE] [1교시|PERIOD] [1-1|GROUP] [이선생|NEW] 보강")
+    assert "비어 있지 않아요" in d.notes[0]
+
+
+def test_unknown_and_ambiguous_teacher(db: Session, s: SimpleNamespace) -> None:
+    """명단에 없는 이름은 지어내지 않고, 겹치면 되묻는다."""
+    d = ask(db, "substitute", "[내일|DATE] [홍길동|TEACHER] 병가")
+    assert d.changes == [] and "찾지 못했어요" in d.questions[0]
+    d = ask(db, "substitute", "[내일|DATE] [여유|TEACHER]쌤 병가")
+    assert d.changes == [] and "가여유, 박여유" in d.questions[0]
+    assert ask(db, "substitute", "[내일|DATE] [김|TEACHER]쌤 병가").questions == []
+
+
+# ---------- 휴강·행사·교실 ----------
+def test_cancel(db: Session, s: SimpleNamespace) -> None:
+    d = ask(db, "cancel", "[내일|DATE] [2교시|PERIOD] [1-1|GROUP] 휴강")
+    assert [(c.change.period_number, c.change.group_id) for c in d.changes] == [(2, s.g1.id)]
+    d = ask(db, "cancel", "[내일|DATE] [김선생|TEACHER] 수업 취소")
+    assert len(d.changes) == 2
+    assert "어느 학급" in ask(db, "cancel", "[내일|DATE] 휴강").questions[0]
+
+
+def test_event_scope(db: Session, s: SimpleNamespace) -> None:
+    d = ask(db, "event", "[내일|DATE] [체육대회|REASON]")
+    only = d.changes[0].change
+    assert (only.scope, only.period_number, only.memo) == ("all", None, "체육대회")
+    assert "전교" in d.notes[0]
+    d = ask(db, "event", "[내일|DATE] [1,2교시|PERIOD] [1학년|GROUP] [견학|REASON]")
+    assert len(d.changes) == 2 * db.scalar(
+        select(func.count()).select_from(Group).where(Group.grade == 1, Group.type == "class")
+    )
+
+
+def test_room(db: Session, s: SimpleNamespace) -> None:
+    d = ask(db, "room", "[내일|DATE] [1교시|PERIOD] [1-1|GROUP] [테스트 실|ROOM]로")
+    assert d.changes[0].change.room_id == s.room.id
+    d = ask(db, "room", "[내일|DATE] [1교시|PERIOD] [1-1|GROUP] [없는방|ROOM]로")
+    assert d.changes == [] and "없는방" in d.questions[0]
+
+
+# ---------- 교체 ----------
+def test_swap_can_be_saved(client: TestClient, db: Session, s: SimpleNamespace) -> None:
+    d = ask(db, "swap", "[1-1|GROUP] [내일|DATE] [2교시|PERIOD]랑 [3교시|PERIOD] 바꿔줘")
+    assert d.swap and "(빈 시간)" in d.swap.target_label
+    res = client.post(f"{URL}/swap", json=d.swap.swap.model_dump(mode="json"))
+    assert res.status_code == 201, res.text
+
+
+def test_swap_starts_from_the_lesson(db: Session, s: SimpleNamespace) -> None:
+    d = ask(db, "swap", "[1-1|GROUP] [내일|DATE] [3교시|PERIOD]랑 [2교시|PERIOD] 바꿔줘")
+    assert d.swap and d.swap.swap.source.period_number == 2
+    d = ask(db, "swap", "[1-1|GROUP] [내일|DATE] [3교시|PERIOD] 바꿔줘")
+    assert d.swap is None and "두 시간" in d.questions[0]
+
+
+def test_swap_keeps_each_date_with_its_period(db: Session, s: SimpleNamespace) -> None:
+    marked = "[1-1|GROUP] [3/16|DATE] [1교시|PERIOD]랑 [3/9|DATE] [3교시|PERIOD] 교체"
+    d = ask(db, "swap", marked)
+    assert d.swap
+    source, target = d.swap.swap.source, d.swap.swap.target
+    assert (source.date.day, source.period_number) == (16, 1)
+    assert (target.date.day, target.period_number) == (9, 3)
+
+
+# ---------- 되묻기 ----------
+def test_asks_back(db: Session, s: SimpleNamespace) -> None:
+    assert "날짜" in ask(db, "cancel", "[1-1|GROUP] 휴강").questions[0]
+    assert ask(db, "other", "안녕").questions
+    assert ask(db, "cancel", "[내일|DATE] [1-1|GROUP]", confidence=0.3).questions
+    # 일요일이라 수업이 없음
+    d = ask(db, "cancel", "[오늘|DATE] [김선생|TEACHER] 휴강")
+    assert d.changes == [] and "없어요" in d.notes[0]
+
+
+def test_draft_saves_nothing(db: Session, s: SimpleNamespace) -> None:
+    ask(db, "cancel", "[내일|DATE] [1-1|GROUP] 휴강")
+    assert db.scalar(select(func.count()).select_from(Change).where(Change.date == MON)) == 0
+
+
+# ---------- 안내문 ----------
+def test_notice(client: TestClient, db: Session, s: SimpleNamespace) -> None:
+    for body in (
+        change("substitute", 1, group_id=s.g1.id, teacher_id=s.t1.id, new_teacher_id=s.free.id)
+        | {"memo": "병가"},
+        change("cancel", 2, group_id=s.g1.id),
+    ):
+        assert client.post(URL, json=body).status_code == 201
+    text = client.get(f"{BASE}/notice", params={"date": str(MON)}).json()["text"]
+    assert "3월 9일(월)" in text
+    assert "1교시 1학년 1반: 테스트수학 담당 김○생 → 박○유" in text
+    assert "2교시 1학년 1반: 테스트수학 휴강입니다." in text
+    # 실명과 사유는 나가지 않는다
+    assert "김선생" not in text and "병가" not in text
+
+
+def test_notice_without_changes(db: Session, s: SimpleNamespace) -> None:
+    result = notice(db, MON)
+    assert result.count == 0 and "변경된 수업이 없습니다" in result.text
+
+
+# ---------- 엑셀 ----------
+def xlsx(sheets: dict[str, list[list[object]]], merge: str | None = None) -> bytes:
+    book = Workbook()
+    book.remove(book.active)
+    for name, rows in sheets.items():
+        page = book.create_sheet(name)
+        for row in rows:
+            page.append(row)
+        if merge:
+            page.merge_cells(merge)
+    stream = BytesIO()
+    book.save(stream)
+    return stream.getvalue()
+
+
+def fake_tagger(text: str) -> Parsed:
+    """정해진 낱말만 찾는 가짜 모델"""
+    patterns = {
+        "DAY": r"^[월화수목금]$",
+        "PERIOD": r"^\d교시|^\d$",
+        "GROUP": r"\d-\d",
+        "SUBJECT": r"테스트(?:수학|국어)|수학",
+        "TEACHER": r"[김이박]선생|박여유|박여우",
+        "ROOM": r"테스트실",
+    }
+    spans = [Span(k, m[0], *m.span()) for k, p in patterns.items() for m in re.finditer(p, text)]
+    return Parsed(text, tuple(spans))
+
+
+def rows_of(result) -> list[tuple]:
+    return [(r.day, r.period, r.group, r.subject, r.teacher, r.room) for r in result.rows]
+
+
+def test_grid_sheet(db: Session, s: SimpleNamespace) -> None:
+    """요일이 위, 교시가 왼쪽, 학급은 시트 이름. 교사는 칸 안이나 아래 칸에 있다."""
+    content = xlsx(
+        {
+            "1-1": [
+                ["2099학년도 시간표"],
+                ["", "월", "화"],
+                ["1교시", "테스트수학\n김선생", "테스트국어"],
+                ["", "", "이선생"],
+                ["2교시", "테스트국어(이선생)", None],
+            ]
+        }
+    )
+    assert rows_of(sheet_fit.fit(db, content, fake_tagger)) == [
+        ("월", 1, "1-1", "테스트수학", "김선생", ""),
+        ("월", 2, "1-1", "테스트국어", "이선생", ""),
+        ("화", 1, "1-1", "테스트국어", "이선생", ""),
+    ]
+
+
+def test_merged_day_and_group_headers(db: Session, s: SimpleNamespace) -> None:
+    """요일 칸이 합쳐져 있고 학급이 옆으로 늘어선 표"""
+    content = xlsx(
+        {
+            "전체": [
+                ["요일", "교시", "1-1", "1-2"],
+                ["월", 1, "테스트수학", "테스트국어"],
+                [None, 2, "테스트국어", None],
+            ]
+        },
+        merge="A2:A3",
+    )
+    assert rows_of(sheet_fit.fit(db, content, fake_tagger)) == [
+        ("월", 1, "1-1", "테스트수학", "", ""),
+        ("월", 2, "1-1", "테스트국어", "", ""),
+        ("월", 1, "1-2", "테스트국어", "", ""),
+    ]
+
+
+def test_table_sheet_and_unknown_names(db: Session, s: SimpleNamespace) -> None:
+    content = xlsx(
+        {
+            "목록": [
+                ["학년", "반", "요일", "교시", "과목", "담당교사", "교실"],
+                [1, 1, "월", 1, "테스트수학", "김선생, 이선생", "테스트실"],
+                [None, None, None, 2, "테스트 국어", "박여우", None],
+                [1, 2, "화", 9, "테스트수학", "김선생", None],
+            ]
+        }
+    )
+    result = sheet_fit.fit(db, content, fake_tagger)
+    assert rows_of(result) == [
+        ("월", 1, "1-1", "테스트수학", "김선생, 이선생", "테스트실"),
+        ("월", 2, "1-1", "테스트국어", "박여우", ""),
+    ]
+    # 비슷한 이름은 알려 주기만 하고 고치지 않는다
+    assert [(u.field, u.text) for u in result.unknown] == [("teacher", "박여우")]
+    assert "박여유" in result.unknown[0].suggestions
+    assert "9교시" in result.notes[0]
+
+
+def test_same_lesson_in_two_sheets_is_merged(db: Session, s: SimpleNamespace) -> None:
+    content = xlsx(
+        {
+            "1-1": [["", "월"], [1, "테스트수학"]],
+            "김선생": [["", "월"], [1, "1-1 테스트수학"]],
+        }
+    )
+    result = sheet_fit.fit(db, content, fake_tagger)
+    assert rows_of(result) == [("월", 1, "1-1", "테스트수학", "김선생", "")]
+
+
+def test_homeroom_teacher_in_title_is_not_the_lesson_teacher(
+    db: Session, s: SimpleNamespace
+) -> None:
+    content = xlsx({"시간표": [["1-1 담임 이선생"], ["", "월"], [1, "테스트수학"]]})
+    assert rows_of(sheet_fit.fit(db, content, fake_tagger))[0][4] == ""
+
+
+def test_bad_file(db: Session) -> None:
+    for content in (b"not a zip", b"0" * (5 * 1024 * 1024 + 1)):
+        with pytest.raises(InvalidError):
+            sheet_fit.fit(db, content, fake_tagger)
+
+
+def test_export_passes_import_columns(client: TestClient, s: SimpleNamespace) -> None:
+    row = {"day": "월", "period": 1, "group": "1-1", "subject": "=1+1", "teacher": "김선생,이선생"}
+    res = client.post(
+        f"{BASE}/sheet/export",
+        json={"term_code": "2099-1", "effective_from": "2099-03-01", "rows": [row]},
+    )
+    assert res.status_code == 200, res.text
+    page = load_workbook(BytesIO(res.content))["기본시간표"]
+    assert [c.value for c in page[1]][:3] == ["학기코드", "적용시작일", "요일"]
+    assert [c.value for c in page[2]][5:] == ["=1+1", "김선생, 이선생", None]
+    assert page["F2"].data_type == "s"
+
+
+# ---------- 권한 ----------
+def test_admin_only(anon: TestClient) -> None:
+    assert anon.post(f"{BASE}/draft", json={"text": "내일 휴강"}).status_code == 401
+    assert anon.get(f"{BASE}/notice", params={"date": str(MON)}).status_code == 401
+
+
+def test_without_trained_model(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    monkeypatch.setattr("app.api.routes.assistant.WEIGHTS", tmp_path)
+    res = client.post(f"{BASE}/draft", json={"text": "내일 휴강"})
+    assert res.status_code == 503 and "학습" in res.json()["detail"]

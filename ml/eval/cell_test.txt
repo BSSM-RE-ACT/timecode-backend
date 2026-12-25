@@ -1,0 +1,28 @@
+[수|DAY]
+[금요일|DAY]
+[Mon|DAY]
+[4|PERIOD]
+[6교시|PERIOD]⏎14:30~15:20
+[2-4|GROUP]
+[3학년 1반|GROUP]
+[204|GROUP]
+[언어와 매체|SUBJECT]⏎[노은재|TEACHER]
+[지구과학|SUBJECT]([표지원|TEACHER])
+[네트워크 보안|SUBJECT]⏎[길하람|TEACHER]⏎([실습실3|ROOM])
+[기하|SUBJECT] [우다온|TEACHER]
+[음악|SUBJECT]⏎[음악실|ROOM]
+[1-3|GROUP] [화학|SUBJECT]
+[3-2|GROUP]⏎([심화 영어|SUBJECT])
+[천유나|TEACHER]
+[구본혁|TEACHER]쌤
+[진서우|TEACHER]·[민도현|TEACHER]
+[물리실|ROOM]
+[목|DAY][5|PERIOD]
+석식
+시수 합계
+작성: 교무부
+※ 7교시는 학년별로 다르게 운영합니다
+2027학년도 1학기 [3-3|GROUP] 시간표
+[변재희|TEACHER] 선생님 주간 시간표
+[측량|SUBJECT]
+[관광 영어|SUBJECT]⏎[진서우|TEACHER]

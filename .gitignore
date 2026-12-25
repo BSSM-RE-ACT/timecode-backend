@@ -8,3 +8,6 @@ __pycache__/
 !.env.example
 .DS_Store
 backups/
+
+# AI 학습 중간 파일
+ml/runs/
