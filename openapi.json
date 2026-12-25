@@ -1601,6 +1601,120 @@
         }
       }
     },
+    "/api/groups": {
+      "get": {
+        "tags": [
+          "timetable"
+        ],
+        "summary": "Groups",
+        "operationId": "groups_api_groups_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GroupItem"
+                  },
+                  "type": "array",
+                  "title": "Response Groups Api Groups Get"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "비로그인 조회 한도 초과",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "요청 제한 저장소 사용 불가"
+          }
+        }
+      }
+    },
+    "/api/teachers": {
+      "get": {
+        "tags": [
+          "timetable"
+        ],
+        "summary": "Teachers",
+        "operationId": "teachers_api_teachers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TeacherItem"
+                  },
+                  "type": "array",
+                  "title": "Response Teachers Api Teachers Get"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "비로그인 조회 한도 초과",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "요청 제한 저장소 사용 불가"
+          }
+        }
+      }
+    },
+    "/api/rooms": {
+      "get": {
+        "tags": [
+          "timetable"
+        ],
+        "summary": "Rooms",
+        "operationId": "rooms_api_rooms_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RoomItem"
+                  },
+                  "type": "array",
+                  "title": "Response Rooms Api Rooms Get"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "비로그인 조회 한도 초과",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "요청 제한 저장소 사용 불가"
+          }
+        }
+      }
+    },
     "/api/ask": {
       "post": {
         "tags": [
@@ -5305,6 +5419,47 @@
         ],
         "title": "GroupDevices"
       },
+      "GroupItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "type": {
+            "$ref": "#/components/schemas/GroupType"
+          },
+          "grade": {
+            "type": "integer",
+            "title": "Grade"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "code",
+          "type",
+          "grade"
+        ],
+        "title": "GroupItem"
+      },
+      "GroupType": {
+        "type": "string",
+        "enum": [
+          "class",
+          "major",
+          "elective"
+        ],
+        "title": "GroupType"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -5860,6 +6015,29 @@
         ],
         "title": "Roles"
       },
+      "RoomItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "is_special": {
+            "type": "boolean",
+            "title": "Is Special"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "is_special"
+        ],
+        "title": "RoomItem"
+      },
       "RosterKind": {
         "type": "string",
         "enum": [
@@ -6103,6 +6281,32 @@
         ],
         "title": "TeacherHours",
         "description": "시수. 합반은 1시간으로 센다."
+      },
+      "TeacherItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "subjects": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Subjects"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "subjects"
+        ],
+        "title": "TeacherItem"
       },
       "TimetableCell": {
         "properties": {
