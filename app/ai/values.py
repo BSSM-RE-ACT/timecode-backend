@@ -157,3 +157,13 @@ def key(text: str) -> str:
     """이름 비교용: 띄어쓰기·기호·대소문자를 무시한다"""
     text = text.replace("Ⅰ", "1").replace("Ⅱ", "2").replace("Ⅲ", "3")
     return re.sub(r"[\s·.,_()\-]", "", text).lower()
+
+
+def parse_week(text: str, today: dt.date) -> list[dt.date]:
+    """요일 없이 '이번 주', '다음 주'만 말했을 때 그 주 월~금. 아니면 빈 목록."""
+    text = re.sub(r"(?:에는|에|은|는|동안|내내)$", "", _squash(text))
+    week = next((n for word, n in _WEEKS if word == text), None)
+    if week is None:
+        return []
+    monday = today + dt.timedelta(days=7 * week - today.weekday())
+    return [monday + dt.timedelta(days=i) for i in range(5)]

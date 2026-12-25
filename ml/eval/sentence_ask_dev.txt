@@ -1,0 +1,11 @@
+# 시간표 물어보기 연습 문제
+other | [1-2|GROUP] [내일|DATE] [3교시|PERIOD] 뭐야?
+other | [이번 주|DATE] 바뀐 수업 있어?
+other | [다음주|DATE]에 [2-1|GROUP] 휴강하는 거 있나요
+other | [수학|SUBJECT] 언제야
+other | [컴퓨터실|ROOM] [오늘|DATE] [5교시|PERIOD] 비어 있나?
+other | [내일|DATE] 시간표 뭐였지
+other | [3학년 2반|GROUP] [월요일|DATE] 수업 알려줘
+other | [도하늘|TEACHER] 선생님 [모레|DATE] 수업 있으셔?
+other | [체육|SUBJECT] [이번주|DATE]에 몇 번 들었어
+other | [4교시|PERIOD] 무슨 시간이야

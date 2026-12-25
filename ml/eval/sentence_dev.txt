@@ -68,3 +68,6 @@ other | 이 프로그램 누가 만들었어요?
 other | [1-3|GROUP] 담임 선생님 누구세요
 other | 저장 버튼이 안 눌려요
 other | [내일|DATE] 급식 뭐 나와
+swap | [1-3|GROUP] [2교시|PERIOD]랑 [5교시|PERIOD] 교체
+cancel | [6교시|PERIOD] [1-2|GROUP] 휴강
+other | [12월 28일(월)|DATE] 시간표 변경사항

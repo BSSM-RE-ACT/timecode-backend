@@ -10,7 +10,9 @@ Intent = Literal["substitute", "cancel", "room", "swap", "event", "other"]
 
 
 class AssistantAsk(BaseModel):
-    text: str = Field(min_length=1, max_length=200, description="예: 내일 3교시 김민준 선생님 출장")
+    text: str = Field(
+        min_length=1, max_length=3000, description="한 문장이나, 여러 줄을 붙여넣은 글"
+    )
 
 
 class Understood(BaseModel):
@@ -25,7 +27,7 @@ class DraftChange(BaseModel):
     label: str = Field(description="예: 12/28(월) 3교시 1학년 2반 수학 · 김민준")
     change: ChangeCreate = Field(description="보강이면 new_teacher_id를 골라 채운 뒤 등록한다")
     candidates: list[FreeTeacher] = Field(
-        default_factory=list, description="보강 후보. 같은 과목 먼저, 그날 시수가 적은 순"
+        default_factory=list, description="보강 후보. 추천 순 (app/services/recommend.py)"
     )
 
 
@@ -45,6 +47,16 @@ class AssistantDraft(BaseModel):
     notes: list[str] = Field(description="알려 줄 것 (그날 수업 없음 등)")
     changes: list[DraftChange]
     swap: DraftSwap | None = None
+
+
+class DraftItem(BaseModel):
+    text: str = Field(description="이 초안을 만든 줄")
+    draft: AssistantDraft
+
+
+class AssistantDrafts(BaseModel):
+    items: list[DraftItem]
+    skipped: list[str] = Field(description="변경이 아니라고 보고 넘긴 줄. 사람이 확인한다")
 
 
 class NoticeRead(BaseModel):

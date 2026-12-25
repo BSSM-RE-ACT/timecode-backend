@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Request
 
 from app.api.deps import DbDep
 from app.api.routes import (
+    ask,
     assistant,
     auth,
     base_slots,
@@ -32,6 +33,7 @@ api_router.include_router(auth.admin_router)
 api_router.include_router(base_slots.router, dependencies=writes)
 api_router.include_router(changes.router, dependencies=writes)
 api_router.include_router(timetable.router)
+api_router.include_router(ask.router)
 api_router.include_router(imports.router)
 api_router.include_router(ops.router)
 api_router.include_router(ops.public)

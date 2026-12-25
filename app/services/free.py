@@ -41,7 +41,14 @@ def _is_away(s: Schedule, day: dt.date, period: int, teacher_id: int) -> bool:
 
 def free_teachers(db: Session, day: dt.date, period: int | None = None) -> FreeTeachersRead:
     """수업이 없고 자리를 비우지도 않은 교사. 그날 수업이 적은 교사부터."""
-    s = load_schedule(db, day, day)
+    teachers = list(db.scalars(select(Teacher).order_by(Teacher.name, Teacher.id)))
+    return free_in(load_schedule(db, day, day), teachers, day, period)
+
+
+def free_in(
+    s: Schedule, everyone: list[Teacher], day: dt.date, period: int | None = None
+) -> FreeTeachersRead:
+    """이미 읽어 둔 시간표에서 찾는다. everyone은 이름순"""
     busy: dict[int, set[int]] = defaultdict(set)  # 교사 → 수업 있는 교시
     for cell in s.cells(day):
         if cell.has_lesson:
@@ -49,7 +56,7 @@ def free_teachers(db: Session, day: dt.date, period: int | None = None) -> FreeT
                 busy[teacher_id].add(cell.period_number)
     teachers = [
         FreeTeacher(id=t.id, name=t.name, subjects=t.subjects or [], day_hours=len(busy[t.id]))
-        for t in db.scalars(select(Teacher).order_by(Teacher.name, Teacher.id))
+        for t in everyone
     ]
     teachers.sort(key=lambda t: t.day_hours)
     return FreeTeachersRead(

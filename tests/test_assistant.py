@@ -15,7 +15,7 @@ from app.ai.model import Parsed, Span
 from app.models.tables import Change, Group, Teacher
 from app.schemas.assistant import AssistantDraft
 from app.services import sheet_fit
-from app.services.assistant import draft_from, notice
+from app.services.assistant import draft_from, drafts_from, notice, split_text
 from app.services.common import InvalidError
 from tests.test_conflicts import MON, URL, change, slots  # noqa: F401
 
@@ -23,14 +23,18 @@ BASE = "/api/admin/assistant"
 TODAY = MON - dt.timedelta(days=1)
 
 
-def ask(db: Session, intent: str, marked: str, confidence: float = 0.9) -> AssistantDraft:
+def parse(intent: str, marked: str, confidence: float = 0.9) -> Parsed:
     """'[내일|DATE] 휴강'처럼 답을 적어 둔 문장"""
     text, spans, at = "", [], 0
     for m in re.finditer(r"\[([^|\]]+)\|([A-Z]+)\]", marked):
         text += marked[at : m.start()]
         spans.append(Span(m[2], m[1], len(text), len(text) + len(m[1])))
         text, at = text + m[1], m.end()
-    return draft_from(db, Parsed(text + marked[at:], tuple(spans), intent, confidence), TODAY)
+    return Parsed(text + marked[at:], tuple(spans), intent, confidence)
+
+
+def ask(db: Session, intent: str, marked: str, confidence: float = 0.9) -> AssistantDraft:
+    return draft_from(db, parse(intent, marked, confidence), TODAY)
 
 
 @pytest.fixture
@@ -158,6 +162,64 @@ def test_asks_back(db: Session, s: SimpleNamespace) -> None:
 def test_draft_saves_nothing(db: Session, s: SimpleNamespace) -> None:
     ask(db, "cancel", "[내일|DATE] [1-1|GROUP] 휴강")
     assert db.scalar(select(func.count()).select_from(Change).where(Change.date == MON)) == 0
+
+
+# ---------- 여러 건 ----------
+def test_split_text() -> None:
+    text = """안녕하세요. 변경 알려드립니다!
+[홍길동] [오후 3:12] 1. 내일 휴강
+--------------- 2026년 12월 25일 금요일 ---------------
+① 3교시 보강
+2) 5교시 휴강
+12. 28. 3교시 휴강
+
+- 1-2 휴강"""
+    assert split_text(text) == [
+        "안녕하세요.",
+        "변경 알려드립니다!",
+        "내일 휴강",
+        "3교시 보강",
+        "5교시 휴강",
+        "12. 28. 3교시 휴강",
+        "1-2 휴강",
+    ]
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["12/28 1-1 휴강", "6교시 휴강", "6 교시 휴강", "1-3 2교시 휴강", "28일 휴강", "김선생 출장"],
+)
+def test_list_number_is_removed(line: str) -> None:
+    assert split_text(f"2. {line}") == split_text(f"2) {line}") == [line]
+
+
+@pytest.mark.parametrize("line", ["12. 28. 휴강", "12. 28 휴강", "12. 28(월) 휴강", "12.28 휴강"])
+def test_date_is_not_a_list_number(line: str) -> None:
+    assert split_text(line) == [line]
+
+
+def test_drafts_take_the_date_above(db: Session, s: SimpleNamespace) -> None:
+    lines = [
+        ("other", "수고 많으십니다"),
+        ("other", "[내일|DATE] 시간표 변경사항"),
+        ("cancel", "[1교시|PERIOD] [1-1|GROUP] 휴강"),
+        ("substitute", "[김선생|TEACHER] 선생님 [2교시|PERIOD] [출장|REASON]"),
+        ("substitute", "보강 부탁드려요"),
+    ]
+    read = {p.text: p for p in (parse(*line) for line in lines)}
+    result = drafts_from(db, list(read), TODAY, read.__getitem__)
+    assert [(i.draft.intent, len(i.draft.changes)) for i in result.items] == [
+        ("cancel", 1),
+        ("substitute", 1),
+    ]
+    assert {c.change.date for i in result.items for c in i.draft.changes} == {MON}
+    assert "내일" in result.items[0].draft.notes[0]
+    assert result.skipped == ["수고 많으십니다", "보강 부탁드려요"]
+
+
+def test_single_line_is_never_skipped(db: Session, s: SimpleNamespace) -> None:
+    result = drafts_from(db, ["안녕"], TODAY, lambda text: Parsed(text, (), "other", 0.9))
+    assert result.items[0].draft.questions and not result.skipped
 
 
 # ---------- 안내문 ----------
@@ -314,7 +376,7 @@ def test_export_passes_import_columns(client: TestClient, s: SimpleNamespace) ->
 
 # ---------- 권한 ----------
 def test_admin_only(anon: TestClient) -> None:
-    assert anon.post(f"{BASE}/draft", json={"text": "내일 휴강"}).status_code == 401
+    assert anon.post(f"{BASE}/drafts", json={"text": "내일 휴강"}).status_code == 401
     assert anon.get(f"{BASE}/notice", params={"date": str(MON)}).status_code == 401
 
 
@@ -322,5 +384,5 @@ def test_without_trained_model(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:
     monkeypatch.setattr("app.api.routes.assistant.WEIGHTS", tmp_path)
-    res = client.post(f"{BASE}/draft", json={"text": "내일 휴강"})
+    res = client.post(f"{BASE}/drafts", json={"text": "내일 휴강"})
     assert res.status_code == 503 and "학습" in res.json()["detail"]
