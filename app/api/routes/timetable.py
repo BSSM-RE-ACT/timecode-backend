@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from app.api.deps import DbDep, get_viewer
 from app.core.config import get_settings
@@ -47,6 +48,23 @@ def get_timetable(
     if db.get(TARGET_MODELS[target], target_id) is None:
         raise HTTPException(404, "시간표 조회 대상을 찾을 수 없습니다.")
     return timetable_response(target, target_id, response, db, start, end, logged_in)
+
+
+def own_teacher_ids(db: Session, user: CurrentUser) -> list[int]:
+    """로그인한 교사 본인의 기록. 명단에 중복 연결돼 있으면 2개까지 나온다."""
+    return list(
+        db.scalars(
+            select(Teacher.id)
+            .join(Roster, Teacher.roster_id == Roster.id)
+            .join(User, User.roster_id == Roster.id)
+            .where(
+                User.id == user.id,
+                func.lower(Roster.email) == user.email,
+                Roster.kind == RosterKind.teacher,
+            )
+            .limit(2)
+        ).all()
+    )
 
 
 def timetable_response(
@@ -104,17 +122,7 @@ def my_timetable(
 ) -> TimetableRead:
     if "teacher" not in user.roles:
         raise HTTPException(403, "교사 계정으로 로그인해야 합니다.")
-    teacher_ids = db.scalars(
-        select(Teacher.id)
-        .join(Roster, Teacher.roster_id == Roster.id)
-        .join(User, User.roster_id == Roster.id)
-        .where(
-            User.id == user.id,
-            func.lower(Roster.email) == user.email,
-            Roster.kind == RosterKind.teacher,
-        )
-        .limit(2)
-    ).all()
+    teacher_ids = own_teacher_ids(db, user)
     if not teacher_ids:
         raise HTTPException(403, "연결된 교사 정보가 없습니다.")
     if len(teacher_ids) > 1:

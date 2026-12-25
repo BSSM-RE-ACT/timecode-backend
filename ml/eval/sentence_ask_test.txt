@@ -1,0 +1,13 @@
+# 시간표 물어보기 시험 문제. 점수만 잰다 (틀린 것을 보고 생성기를 고치지 않는다)
+other | [내일|DATE] [1교시|PERIOD] 뭐임
+other | [2-4|GROUP] [금요일|DATE] 시간표 좀 알려주세요
+other | [다음 주|DATE] 시간표 바뀐 거 있나요?
+other | [오늘|DATE] 우리 반 [6교시|PERIOD] 뭐 하더라
+other | [영어|SUBJECT] 다음에 언제 있어요?
+other | [1학년 3반|GROUP] [12/29|DATE] [2교시|PERIOD] 무슨 과목인가요
+other | [음악실|ROOM] [내일|DATE] [3교시|PERIOD]에 누가 쓰나요
+other | [문채아|TEACHER]쌤 [화요일|DATE] 수업 몇 교시예요
+other | [모레|DATE] 보강 들어온 수업 있어?
+other | [이번주|DATE] [3-1|GROUP] 변동사항 알려줘
+other | [화학|SUBJECT] 수업 어디서 해요?
+other | [28일|DATE] [오후|PERIOD]에 [1-1|GROUP] 뭐 들었어?

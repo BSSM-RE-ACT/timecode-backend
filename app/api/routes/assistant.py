@@ -15,7 +15,7 @@ router = APIRouter(prefix="/admin/assistant", tags=["admin assistant"])
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
-def _need(name: str) -> None:
+def need_model(name: str) -> None:
     if not (WEIGHTS / f"{name}.npz").exists():
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE, "AI 모델이 아직 학습되지 않았습니다"
@@ -25,7 +25,7 @@ def _need(name: str) -> None:
 @router.post("/draft", responses={503: {"description": "학습된 모델이 없음"}})
 def draft(data: AssistantAsk, db: DbDep, editor: EditorDep) -> AssistantDraft:
     """말로 적은 변경 → 초안. 저장하지 않는다."""
-    _need("sentence")
+    need_model("sentence")
     today = dt.datetime.now(ZoneInfo(get_settings().tz)).date()
     return assistant.draft(db, data.text, today)
 
@@ -39,7 +39,7 @@ def notice(date: dt.date, db: DbDep, editor: EditorDep) -> NoticeRead:
 @router.post("/sheet", responses={503: {"description": "학습된 모델이 없음"}})
 def fit_sheet(file: Annotated[UploadFile, File()], db: DbDep, editor: EditorDep) -> SheetFit:
     """다른 모양의 시간표 엑셀 → 기본시간표 양식의 줄들. 저장하지 않는다."""
-    _need("cell")
+    need_model("cell")
     return sheet_fit.fit(db, file.file.read(MAX_FILE_BYTES + 1))
 
 

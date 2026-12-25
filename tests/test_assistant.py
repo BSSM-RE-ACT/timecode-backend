@@ -23,14 +23,18 @@ BASE = "/api/admin/assistant"
 TODAY = MON - dt.timedelta(days=1)
 
 
-def ask(db: Session, intent: str, marked: str, confidence: float = 0.9) -> AssistantDraft:
+def parse(intent: str, marked: str, confidence: float = 0.9) -> Parsed:
     """'[내일|DATE] 휴강'처럼 답을 적어 둔 문장"""
     text, spans, at = "", [], 0
     for m in re.finditer(r"\[([^|\]]+)\|([A-Z]+)\]", marked):
         text += marked[at : m.start()]
         spans.append(Span(m[2], m[1], len(text), len(text) + len(m[1])))
         text, at = text + m[1], m.end()
-    return draft_from(db, Parsed(text + marked[at:], tuple(spans), intent, confidence), TODAY)
+    return Parsed(text + marked[at:], tuple(spans), intent, confidence)
+
+
+def ask(db: Session, intent: str, marked: str, confidence: float = 0.9) -> AssistantDraft:
+    return draft_from(db, parse(intent, marked, confidence), TODAY)
 
 
 @pytest.fixture

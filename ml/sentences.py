@@ -368,32 +368,61 @@ OTHER = """안녕하세요|안녕|고마워|감사합니다|이거 어떻게 써
 ).split("|")
 
 
+def question(r: random.Random) -> list[Piece]:
+    """시간표를 물어보는 말. 종류는 other이고 날짜·학급 위치만 쓴다 (app/services/ask.py)."""
+    week = say(r, "이번 주|이번주|다음 주|다음주|담주|금주|차주|오늘|내일|모레|월요일|금요일")
+    kind = r.random()
+    if kind < 0.35:  # 바뀐 것
+        when = [(week, "DATE"), (say(r, "||에|에 혹시| 중에"), "")]
+        parts = [when] if r.random() < 0.8 else []
+        parts += where(r, "", "GG" if r.random() < 0.7 else "T")[:1]
+        r.shuffle(parts)
+        what = say(
+            r,
+            "바뀐 수업 있어?|바뀐 거 있어|바뀐 거 뭐야|뭐 바뀌었어?|변경된 수업 알려줘|변경사항 있나요?|시간표 변경 있어?|시간표 바뀌었어|바뀐 시간표 보여줘|휴강 있어?|휴강하는 수업 있나|보강 있어?|수업 바뀐 거 있나요|달라진 수업|교체된 수업 있어?",
+        )
+        return [*join(r, parts), (" " if parts else "", ""), (what, "")]
+    if kind < 0.5:  # 언제인지
+        parts = [[(subject(r), "SUBJECT"), (say(r, "||| 수업| 시간|는|은"), "")]]
+        if r.random() < 0.5:
+            parts.insert(r.randint(0, 1), [(group(r), "GROUP"), (say(r, "||은|는"), "")])
+        if r.random() < 0.3:
+            parts.insert(0, [(week, "DATE"), (say(r, "||에"), "")])
+        when = say(
+            r,
+            " 언제야?| 언제 있어| 몇 교시야?| 몇교시| 언제예요?| 며칠에 있어| 무슨 요일이야| 언제 해| 몇 교시에 있어?| 들었어?| 있어?",
+        )
+        return [*join(r, parts), (when, "")]
+    if kind < 0.65:  # 교실
+        parts = [[(room(r), "ROOM"), (say(r, "||은|는|에서|에|에는"), "")], *where(r, "D", "P")]
+        r.shuffle(parts)
+        what = say(
+            r,
+            " 비어 있어?| 비어?| 누가 써| 누가 써요?| 어느 반이 써?| 수업 있어?| 무슨 수업이야| 쓰는 반 있어?| 사용 중이야?",
+        )
+        return [*join(r, parts), (what, "")]
+    parts = where(r, r.choice(("D", "P", "G", "DG", "DP", "PG", "DPG", "DPG", "T", "DT", "DPT")))
+    if r.random() < 0.15:
+        parts[0] = [(week, "DATE"), (say(r, "||에"), "")] if r.random() < 0.5 else parts[0]
+    what = say(
+        r,
+        " 뭐야?| 뭐야| 뭐예요?| 뭐 있어?| 무슨 수업이야?| 무슨 수업| 무슨 과목이야| 수업 뭐야| 수업 뭐 있어| 시간표 알려줘| 시간표 보여줘| 시간표| 시간표 뭐야| 수업 알려줘| 수업 몇 개야| 수업 있어?| 몇 교시까지 해?| 누구 수업이야| 어디서 해?| 어디서 수업해| 선생님 누구야| 어느 교실이야| 뭐 들었어| 뭐더라|?",
+    )
+    return [*join(r, parts), (what, "")]
+
+
 def other(r: random.Random) -> list[Piece]:
     kind = r.random()
-    if kind < 0.45:
+    if kind < 0.7:
+        return question(r)
+    if kind < 0.9:
         return [(r.choice(OTHER) + say(r, "||?|!| 부탁해"), "")]
-    if kind < 0.6:
-        return [
-            *teacher(r),
-            (
-                say(r, " 연락처 알려줘| 누구야| 담당 과목이 뭐야| 시간표 보여줘| 이메일"),
-                "",
-            ),
-        ]
-    if kind < 0.85:
-        return [
-            *join(r, where(r, r.choice("DPG"), "D")),
-            (
-                say(
-                    r,
-                    " 시간표 보여줘| 수업 뭐야| 뭐 있어?| 몇 명이야| 담임 누구야| 시간표 인쇄| 몇 시에 시작해",
-                ),
-                "",
-            ),
-        ]
+    if kind < 0.95:
+        ask = say(r, " 연락처 알려줘| 누구야| 담당 과목이 뭐야| 이메일")
+        return [*teacher(r), (ask, "")]
     return [
-        (subject(r), "SUBJECT"),
-        (say(r, " 몇 시간이야| 선생님 누구야| 시수 알려줘| 몇 단위야"), ""),
+        *join(r, where(r, r.choice("DG"), "D")),
+        (say(r, " 몇 명이야| 담임 누구야| 급식 뭐야| 몇 시에 시작해"), ""),
     ]
 
 
@@ -412,7 +441,7 @@ AFTER = """ 확인 부탁드려요| 빨리 좀 봐 주세요| 알려 주시면 �
 
 def example(r: random.Random) -> tuple[str, list[str], str]:
     """(문장, 글자마다의 꼬리표, 종류)"""
-    intent = r.choices(INTENTS, (30, 17, 15, 18, 15, 9))[0]
+    intent = r.choices(INTENTS, (30, 17, 15, 18, 15, 22))[0]
     pieces = [p for p in MAKERS[intent](r) if p[0]]
     # 앞뒤에 붙는 말. 이름이 아닌 보통 말도 많이 보여 준다
     if r.random() < 0.25:
