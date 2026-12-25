@@ -10,7 +10,6 @@ from app.models.tables import (
     DaySchedule,
     Group,
     GroupParent,
-    Holiday,
     Period,
     PeriodSet,
     Room,
@@ -21,6 +20,7 @@ from app.models.tables import (
 from app.schemas.timetable import Lesson, NamedItem, TimetableCell, TimetableDay
 from app.services.base_slot import list_slots
 from app.services.overlay import Cell, CellStatus, base_cells, resolve_day
+from app.services.schedule import days_off
 
 Target = Literal["groups", "teachers", "rooms"]
 TARGET_MODELS = {"groups": Group, "teachers": Teacher, "rooms": Room}
@@ -47,7 +47,7 @@ def read_days(
     ).all()
     slots = {term.id: list_slots(db, term_id=term.id, start=start, end=end) for term in terms}
     changes = db.scalars(select(Change).where(Change.date.between(start, end))).all()
-    holidays = set(db.scalars(select(Holiday.date).where(Holiday.date.between(start, end))))
+    off = days_off(db, start, end)
     day_sets = dict(
         db.execute(
             select(DaySchedule.date, DaySchedule.period_set_id).where(
@@ -99,7 +99,7 @@ def read_days(
     while True:
         result = TimetableDay(date=day, cells=[])
         term = next((term for term in terms if term.start_date <= day <= term.end_date), None)
-        if term is not None and day not in holidays:
+        if term is not None and day not in off:
             set_id = day_sets.get(day, defaults.get(term.id))
             permitted = periods.get(set_id, set())
             base = base_cells(slots[term.id], day)

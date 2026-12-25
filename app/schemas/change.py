@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.tables import ChangeScope, ChangeType, WriteSource
 from app.schemas.common import PeriodNumber, Version
+from app.schemas.issue import IssueRead
 
 
 class ChangeCreate(BaseModel):
@@ -42,8 +43,43 @@ class ChangeRead(ChangeCreate):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    memo: str | None = Field(None, description="비로그인 조회에서는 항상 null")
     version: int
     created_by: int
     source: WriteSource
     created_at: dt.datetime
     updated_at: dt.datetime
+
+
+class ChangeDeleted(BaseModel):
+    id: int
+    deleted_at: dt.datetime
+
+
+class ChangeBatch(BaseModel):
+    changes: list[ChangeCreate] = Field(min_length=1, max_length=50)
+
+
+class CellRef(BaseModel):
+    """그날 시간표의 한 칸."""
+
+    date: dt.date
+    period_number: PeriodNumber
+    group_id: int
+
+
+class CellSwap(BaseModel):
+    source: CellRef = Field(description="끌어온 칸")
+    target: CellRef = Field(description="놓은 칸. 비어 있으면 그 자리로 옮긴다")
+    memo: str | None = None
+
+
+class ChangeBatchRead(BaseModel):
+    changes: list[ChangeRead]
+    warnings: list[IssueRead]
+
+
+class ChangeValidation(BaseModel):
+    ok: bool = Field(description="False면 이대로 등록할 때 409")
+    conflicts: list[IssueRead]
+    warnings: list[IssueRead]

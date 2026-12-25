@@ -1,0 +1,9 @@
+# 배포: cd deploy/maintenance-worker && npx wrangler login && npx wrangler deploy
+name = "timecode-maintenance"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = false
+routes = [
+  { pattern = "timecode.bssm.dev/*", zone_name = "bssm.dev" },
+  { pattern = "timecode-admin.bssm.dev/*", zone_name = "bssm.dev" },
+]

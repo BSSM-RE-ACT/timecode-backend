@@ -14,11 +14,13 @@ from app.core.db import get_db
 from app.main import app
 from app.models.base import Base
 from app.models.tables import (
+    AcademicEvent,
     BaseSlot,
     Change,
     ChangeScope,
     ChangeType,
     DaySchedule,
+    EventKind,
     Group,
     GroupParent,
     GroupType,
@@ -59,6 +61,7 @@ def reader(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
         )
     monkeypatch.setattr(auth, "SessionLocal", sessionmaker(bind=engine))
     models = (
+        AcademicEvent,
         BaseSlot,
         Change,
         DaySchedule,
@@ -209,3 +212,48 @@ def test_login_state_controls_names(reader: TestClient, monkeypatch: pytest.Monk
     assert reader.get("/api/auth/me").status_code == 401
     cell = reader.get(url, params=params).json()["days"][0]["cells"][0]
     assert cell["teachers"][0]["name"] == "김○늘"
+
+
+def test_vacation_has_no_lessons(reader: TestClient) -> None:
+    monday = MONDAY + dt.timedelta(days=21)
+    params = {"date": monday.isoformat()}
+    url = "/api/timetable/groups/1"
+    assert reader.get(url, params=params).json()["days"][0]["cells"]
+
+    db = next(app.dependency_overrides[get_db]())
+    db.add(AcademicEvent(title="방학", kind=EventKind.vacation, start_date=monday, end_date=monday))
+    db.commit()
+    assert reader.get(url, params=params).json()["days"][0]["cells"] == []
+
+
+def test_admin_session_reveals_names(reader: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = auth.get_settings()
+    monkeypatch.setattr(settings, "jwt_secret", "test-signing-key-with-enough-characters")
+    monkeypatch.setattr(
+        settings, "admin_google_redirect_uri", "http://testserver/api/admin/auth/google/callback"
+    )
+    identity = {"email": "teacher@bssm.hs.kr", "hd": "bssm.hs.kr", "subject": "google-test-id"}
+    monkeypatch.setattr(
+        auth.redis_client,
+        "get",
+        lambda key: json.dumps({"identity": identity, "user_id": 1, "aud": "admin"}),
+    )
+    account = auth.load_account(identity)
+    monkeypatch.setattr(auth, "load_account", lambda _: {**account, "roles": ["admin"]})
+    token = "test-refresh-session"
+    session = auth.session_key("refresh", token, "admin")
+    access = auth.issue_access(session, 1, int(time.time()) + 60, "admin")
+    reader.cookies.set(auth.cookie_name(auth.ACCESS_COOKIE, "admin"), access)
+    reader.cookies.set(auth.cookie_name(auth.REFRESH_COOKIE, "admin"), token)
+
+    def name() -> str:
+        params = {"date": MONDAY.isoformat()}
+        days = reader.get("/api/timetable/groups/1", params=params).json()["days"]
+        return days[0]["cells"][0]["teachers"][0]["name"]
+
+    assert name() == "김하늘"
+    # 관리자 쿠키는 관리자 호스트에서만 인정한다
+    monkeypatch.setattr(
+        settings, "admin_google_redirect_uri", "http://other/api/admin/auth/google/callback"
+    )
+    assert name() == "김○늘"

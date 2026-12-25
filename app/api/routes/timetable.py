@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Res
 from redis.exceptions import RedisError
 from sqlalchemy import func, select
 
-from app.api.deps import DbDep
+from app.api.deps import DbDep, get_viewer
 from app.core.config import get_settings
 from app.core.redis import redis_client
 from app.core.security import CurrentUser, get_current_user
@@ -26,16 +26,6 @@ if ttl < 0 then
 end
 return {count, ttl}
 """
-
-
-def has_staff_session(request: Request) -> bool:
-    try:
-        get_current_user(request)
-    except HTTPException as exc:
-        if exc.status_code in (401, 403):
-            return False
-        raise
-    return True
 
 
 def limit_anonymous(request: Request) -> None:
@@ -77,7 +67,7 @@ def get_timetable(
     week: dt.date | None,
     day: dt.date | None,
 ) -> TimetableRead:
-    logged_in = has_staff_session(request)
+    logged_in = get_viewer(request) is not None
     if not logged_in:
         limit_anonymous(request)
     start, end = date_range(week, day)

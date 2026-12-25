@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_viewer
 from app.core.config import get_settings
 from app.core.db import engine, get_db
 from app.core.security import CurrentUser, get_admin_user
@@ -50,9 +51,9 @@ def seed(db: Session) -> SimpleNamespace:
 
 
 def _login(user: User) -> None:
-    app.dependency_overrides[get_admin_user] = lambda: CurrentUser(
-        user.id, user.email, user.name, user.roles
-    )
+    current = CurrentUser(user.id, user.email, user.name, user.roles)
+    app.dependency_overrides[get_admin_user] = lambda: current
+    app.dependency_overrides[get_viewer] = lambda: current
 
 
 @pytest.fixture
