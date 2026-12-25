@@ -1,10 +1,12 @@
-from datetime import datetime
-from typing import Annotated, Literal
+from datetime import date, datetime, time, timedelta
+from typing import Annotated, Any, Literal
+from zoneinfo import ZoneInfo
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
+from sqlalchemy.orm import aliased
 
 from app.api.deps import DbDep
 from app.api.routes.health import health_deep
@@ -12,10 +14,18 @@ from app.core.config import get_settings
 from app.core.security import CurrentUser, require_role
 from app.models.tables import (
     ApiToken,
+    BackupKind,
     BackupRun,
     ChangeLog,
+    DeviceSubscription,
+    Group,
+    LoginLog,
+    PushLog,
+    PushTarget,
     Roster,
+    RosterKind,
     SystemSetting,
+    TokenAudience,
     User,
     WriteSource,
 )
@@ -27,7 +37,13 @@ super_admin = require_role("super_admin", admin_session=True)
 Actor = Annotated[CurrentUser, Depends(super_admin)]
 Limit = Annotated[int, Query(ge=1, le=100)]
 Offset = Annotated[int, Query(ge=0)]
+From = Annotated[date | None, Query(alias="from", description="한국 날짜. 이날부터")]
+To = Annotated[date | None, Query(alias="to", description="한국 날짜. 이날까지")]
 Role = Literal["admin", "super_admin"]
+
+
+def midnight(day: date) -> datetime:
+    return datetime.combine(day, time(), ZoneInfo("Asia/Seoul"))
 
 
 def private(response: Response):
@@ -45,34 +61,96 @@ class Roles(BaseModel):
 
 
 class UserView(BaseModel):
-    id: int
-    name: str
     email: str
+    name: str
+    kind: RosterKind | None = Field(description="명단 구분. 명단에 없으면 null")
+    user_id: int | None = Field(description="한 번도 로그인하지 않았으면 null")
     roles: list[str]
-    root: bool
+    root: bool = Field(description="환경변수 루트 관리자. 권한을 바꿀 수 없다")
+    consented_at: datetime | None
+    last_login_at: datetime | None
 
 
-def view(user, kind):
-    root = user.email.lower() in get_settings().root_admins
-    roles = set(user.roles) & {"admin", "super_admin"}
-    if kind:
-        roles.add(kind.value)
+def view(roster: Roster | None, user: User | None, last_login_at: datetime | None) -> UserView:
+    email = user.email if user else roster.email
+    root = email.lower() in get_settings().root_admins
+    roles = set(user.roles if user else ()) & {"admin", "super_admin"}
+    if roster:
+        roles.add(str(roster.kind))
     if root:
         roles.add("super_admin")
-    return UserView(id=user.id, name=user.name, email=user.email, roles=sorted(roles), root=root)
+    return UserView(
+        email=email,
+        name=roster.name if roster else user.name,
+        kind=roster.kind if roster else None,
+        user_id=user.id if user else None,
+        roles=sorted(roles),
+        root=root,
+        consented_at=user.consented_at if user else None,
+        last_login_at=last_login_at,
+    )
+
+
+def user_rows():
+    """교직원 명단 기준. 명단에 없는 사용자(루트 관리자 등)도 넣는다."""
+    last_login = (
+        select(LoginLog.user_id, func.max(LoginLog.created_at).label("at"))
+        .where(LoginLog.success)
+        .group_by(LoginLog.user_id)
+        .subquery()
+    )
+    return (
+        select(Roster, User, last_login.c.at)
+        .join_from(Roster, User, func.lower(Roster.email) == func.lower(User.email), full=True)
+        .outerjoin(last_login, last_login.c.user_id == User.id)
+    )
 
 
 @router.get("/users")
-def users(db: DbDep, q: str = "", limit: Limit = 50, offset: Offset = 0) -> list[UserView]:
-    stmt = select(User, Roster.kind).outerjoin(
-        Roster, func.lower(Roster.email) == func.lower(User.email)
-    )
+def users(db: DbDep, q: str = "") -> list[UserView]:
+    name = func.coalesce(Roster.name, User.name)
+    email = func.coalesce(Roster.email, User.email)
+    stmt = user_rows().order_by(name, email)
     if q:
-        stmt = stmt.where(
-            User.name.icontains(q, autoescape=True) | User.email.icontains(q, autoescape=True)
-        )
+        stmt = stmt.where(name.icontains(q, autoescape=True) | email.icontains(q, autoescape=True))
+    return [view(*row) for row in db.execute(stmt)]
+
+
+class LoginLogView(BaseModel):
+    id: int
+    user_name: str | None
+    audience: TokenAudience
+    ip: str | None
+    user_agent: str | None
+    success: bool
+    created_at: datetime
+
+
+@router.get("/login-logs")
+def login_logs(
+    db: DbDep,
+    user_id: int | None = None,
+    start: From = None,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> list[LoginLogView]:
+    stmt = select(LoginLog, User.name).outerjoin(User, User.id == LoginLog.user_id)
+    if user_id is not None:
+        stmt = stmt.where(LoginLog.user_id == user_id)
+    if start:
+        stmt = stmt.where(LoginLog.created_at >= midnight(start))
+    rows = db.execute(stmt.order_by(LoginLog.id.desc()).limit(limit).offset(offset))
     return [
-        view(u, kind) for u, kind in db.execute(stmt.order_by(User.id).limit(limit).offset(offset))
+        LoginLogView(
+            id=log.id,
+            user_name=name,
+            audience=log.audience,
+            ip=str(log.ip) if log.ip else None,
+            user_agent=log.user_agent,
+            success=log.success,
+            created_at=log.created_at,
+        )
+        for log, name in rows
     ]
 
 
@@ -102,8 +180,8 @@ def set_roles(user_id: int, body: Roles, db: DbDep, actor: Actor) -> UserView:
             write_log(
                 db, entity="api_tokens", entity_id=token_id, action="revoke", user_id=actor.id
             )
-    kind = db.scalar(select(Roster.kind).where(func.lower(Roster.email) == user.email.lower()))
-    after = view(user, kind)
+    db.flush()
+    after = view(*db.execute(user_rows().where(User.id == user.id)).one())
     write_log(
         db,
         entity="users",
@@ -123,6 +201,7 @@ class TokenRequest(BaseModel):
 
 class TokenView(TokenRequest):
     id: int
+    user_name: str
     scope: str
     expires_at: datetime
     revoked_at: datetime | None
@@ -133,23 +212,36 @@ class Issued(TokenView):
     token: str
 
 
+def token_view(token: ApiToken, user_name: str) -> dict[str, Any]:
+    return {
+        "id": token.id,
+        "user_id": token.user_id,
+        "user_name": user_name,
+        "scope": token.scope,
+        "expires_at": token.expires_at,
+        "revoked_at": token.revoked_at,
+        "last_used_at": token.last_used_at,
+    }
+
+
 @router.get("/tokens")
 def tokens(db: DbDep, limit: Limit = 50, offset: Offset = 0) -> list[TokenView]:
-    return list(
-        db.scalars(
-            select(ApiToken)
-            .where(ApiToken.scope == "import")
-            .order_by(ApiToken.id.desc())
-            .limit(limit)
-            .offset(offset)
-        )
+    rows = db.execute(
+        select(ApiToken, User.name)
+        .join(User, User.id == ApiToken.user_id)
+        .where(ApiToken.scope == "import")
+        .order_by(ApiToken.id.desc())
+        .limit(limit)
+        .offset(offset)
     )
+    return [TokenView(**token_view(token, name)) for token, name in rows]
 
 
 @router.post("/tokens", status_code=201)
 def create_token(body: TokenRequest, db: DbDep, actor: Actor) -> Issued:
     require_writable(db)
-    if not db.get(User, body.user_id, with_for_update=True):
+    user = db.get(User, body.user_id, with_for_update=True)
+    if not user:
         raise HTTPException(404, "사용자가 없습니다.")
     try:
         record, secret = issue_record(db, body.user_id)
@@ -160,9 +252,7 @@ def create_token(body: TokenRequest, db: DbDep, actor: Actor) -> Issued:
     write_log(
         db, entity="api_tokens", entity_id=record.id, action="issue", user_id=actor.id, after=body
     )
-    result = Issued(
-        **TokenView.model_validate(record, from_attributes=True).model_dump(), token=secret
-    )
+    result = Issued(**token_view(record, user.name), token=secret)
     db.commit()
     return result
 
@@ -195,19 +285,107 @@ def health() -> dict[str, str]:
     return status
 
 
+class RestoreTest(BaseModel):
+    status: str
+    created_at: datetime
+
+
 class Backup(BaseModel):
     id: int
-    kind: str
+    kind: BackupKind
     status: str
     size: int | None
     location: str | None
     created_at: datetime
+    restore_test: RestoreTest | None = Field(description="이 백업으로 한 마지막 복구 테스트")
 
 
 @router.get("/backups")
 def backups(db: DbDep, limit: Limit = 50, offset: Offset = 0) -> list[Backup]:
-    return list(
-        db.scalars(select(BackupRun).order_by(BackupRun.id.desc()).limit(limit).offset(offset))
+    # 복구 테스트는 별도 행으로 쌓이고, 어느 백업인지는 파일 이름(location)으로 안다 (backup.sh)
+    test, tested = aliased(BackupRun), aliased(BackupRun)
+    latest = (
+        select(func.max(test.id))
+        .where(test.kind == BackupKind.restore_test, test.location == BackupRun.location)
+        .correlate(BackupRun)
+        .scalar_subquery()
+    )
+    rows = db.execute(
+        select(BackupRun, tested)
+        .outerjoin(tested, tested.id == latest)
+        .where(BackupRun.kind != BackupKind.restore_test)
+        .order_by(BackupRun.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return [
+        Backup(
+            id=run.id,
+            kind=run.kind,
+            status=run.status,
+            size=run.size,
+            location=run.location,
+            created_at=run.created_at,
+            restore_test=result and RestoreTest(status=result.status, created_at=result.created_at),
+        )
+        for run, result in rows
+    ]
+
+
+class PushLogView(BaseModel):
+    id: int
+    target: PushTarget
+    group_name: str | None
+    change_id: int | None
+    sent: int
+    failed: int
+    created_at: datetime
+
+
+@router.get("/push-logs")
+def push_logs(
+    db: DbDep, start: From = None, limit: Limit = 100, offset: Offset = 0
+) -> list[PushLogView]:
+    stmt = select(PushLog, Group.name).outerjoin(Group, Group.id == PushLog.group_id)
+    if start:
+        stmt = stmt.where(PushLog.created_at >= midnight(start))
+    rows = db.execute(stmt.order_by(PushLog.id.desc()).limit(limit).offset(offset))
+    return [
+        PushLogView(
+            id=log.id,
+            target=log.target,
+            group_name=name,
+            change_id=log.change_id,
+            sent=log.sent,
+            failed=log.failed,
+            created_at=log.created_at,
+        )
+        for log, name in rows
+    ]
+
+
+class GroupDevices(BaseModel):
+    group_id: int
+    group_name: str
+    devices: int
+
+
+class SubscriptionSummary(BaseModel):
+    total: int = Field(description="기기 수. 한 기기가 여러 반을 구독할 수 있어 반별 합과 다르다")
+    groups: list[GroupDevices]
+
+
+@router.get("/subscriptions/summary")
+def subscription_summary(db: DbDep) -> SubscriptionSummary:
+    rows = db.execute(
+        select(Group.id, Group.name, func.count())
+        .join(DeviceSubscription, Group.id == DeviceSubscription.group_ids.any_())
+        .group_by(Group.id)
+        .order_by(Group.grade, Group.code)
+    )
+    return SubscriptionSummary(
+        total=db.scalar(select(func.count()).select_from(DeviceSubscription)),
+        groups=[GroupDevices(group_id=i, group_name=name, devices=n) for i, name, n in rows],
     )
 
 
@@ -216,7 +394,10 @@ class Audit(BaseModel):
     entity: str
     entity_id: int
     action: str
+    before: dict[str, Any] | None
+    after: dict[str, Any] | None
     user_id: int
+    user_name: str
     batch_id: int | None
     source: WriteSource
     created_at: datetime
@@ -231,12 +412,13 @@ def audit(
     user_id: int | None = None,
     source: WriteSource | None = None,
     batch_id: int | None = None,
-    start: datetime | None = None,
-    end: datetime | None = None,
+    start: From = None,
+    end: To = None,
+    before_id: Annotated[int | None, Query(description="더 보기: 앞서 받은 마지막 id")] = None,
     limit: Limit = 50,
-    offset: Offset = 0,
 ) -> list[Audit]:
-    stmt = select(ChangeLog)
+    """최신순."""
+    stmt = select(ChangeLog, User.name).join(User, User.id == ChangeLog.user_id)
     for field, value in (
         (ChangeLog.entity, entity),
         (ChangeLog.entity_id, entity_id),
@@ -248,10 +430,27 @@ def audit(
         if value is not None:
             stmt = stmt.where(field == value)
     if start:
-        stmt = stmt.where(ChangeLog.created_at >= start)
+        stmt = stmt.where(ChangeLog.created_at >= midnight(start))
     if end:
-        stmt = stmt.where(ChangeLog.created_at < end)
-    return list(db.scalars(stmt.order_by(ChangeLog.id.desc()).limit(limit).offset(offset)))
+        stmt = stmt.where(ChangeLog.created_at < midnight(end) + timedelta(days=1))
+    if before_id is not None:
+        stmt = stmt.where(ChangeLog.id < before_id)
+    return [
+        Audit(
+            id=log.id,
+            entity=log.entity,
+            entity_id=log.entity_id,
+            action=log.action,
+            before=log.before,
+            after=log.after,
+            user_id=log.user_id,
+            user_name=name,
+            batch_id=log.batch_id,
+            source=log.source,
+            created_at=log.created_at,
+        )
+        for log, name in db.execute(stmt.order_by(ChangeLog.id.desc()).limit(limit))
+    ]
 
 
 @public.get("/maintenance", dependencies=[Depends(private)])

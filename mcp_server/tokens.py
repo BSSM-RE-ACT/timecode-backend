@@ -16,14 +16,17 @@ def editor(db, user_id):
     if not user or not user.consented_at or not user.google_subject:
         raise PermissionError
     email = user.email.lower()
-    if not email.endswith("@bssm.hs.kr"):
-        raise PermissionError
     roles = set(user.roles)
     if email in get_settings().root_admins:
         roles.add("super_admin")
     else:
         roster = db.get(Roster, user.roster_id) if user.roster_id else None
-        if not roster or roster.email.lower() != email or not roles & {"admin", "super_admin"}:
+        if (
+            not email.endswith("@bssm.hs.kr")
+            or not roster
+            or roster.email.lower() != email
+            or not roles & {"admin", "super_admin"}
+        ):
             raise PermissionError
     return CurrentUser(user.id, email, user.name, list(roles))
 

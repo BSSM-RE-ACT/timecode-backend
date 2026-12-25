@@ -2,9 +2,12 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import re
 import secrets
 import time
+from datetime import timedelta
+from ipaddress import ip_address
 from typing import Annotated, Literal
 from urllib.error import URLError
 from urllib.parse import urlencode, urlsplit
@@ -15,13 +18,15 @@ from fastapi import Request as ClientRequest
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, StrictBool
 from redis.exceptions import RedisError
-from sqlalchemy import text
+from sqlalchemy import delete, func, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.core.config import get_settings
 from app.core.db import SessionLocal
 from app.core.redis import redis_client
+from app.models.tables import LoginLog, TokenAudience
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth")
 Audience = Literal["app", "admin"]
 ADMIN_ROLES = {"admin", "super_admin"}
@@ -32,6 +37,7 @@ STATE_COOKIE = "google_oauth_state"
 ACCESS_COOKIE = "timecode_access"
 REFRESH_COOKIE = "timecode_refresh"
 CONSENT_COOKIE = "timecode_consent"
+LOGIN_LOG_KEEP = timedelta(days=90)
 JWT_HEADER = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
 ROTATE_SESSION = """
 local old = redis.call('GET', KEYS[1])
@@ -45,6 +51,14 @@ end
 redis.call('SET', KEYS[2], ARGV[1], 'EX', ARGV[2])
 return 1
 """
+
+
+class LoginError(HTTPException):
+    """로그인 화면이 ?error= 로 구분해서 안내하는 실패."""
+
+    def __init__(self, code: str, detail: str):
+        super().__init__(status_code=403, detail=detail)
+        self.code = code
 
 
 class ConsentStatus(BaseModel):
@@ -101,7 +115,7 @@ def authentication_audience(request: ClientRequest) -> Audience:
 
 def require_audience_role(account: dict, audience: Audience) -> None:
     if audience == "admin" and ADMIN_ROLES.isdisjoint(account["roles"]):
-        raise HTTPException(403, "관리자 권한이 필요합니다.")
+        raise LoginError("forbidden", "관리자 권한이 필요합니다.")
 
 
 @router.get("/google")
@@ -243,8 +257,9 @@ def load_account(
     email = identity["email"]
     is_root = email in settings.root_admins
     domain = settings.allowed_domain.strip().lower()
-    if identity.get("hd") != domain or email.rpartition("@")[2] != domain:
-        raise HTTPException(status_code=403, detail="학교 교직원 계정만 로그인할 수 있습니다.")
+    # 루트 관리자(env)는 학교 도메인·명단에 없어도 로그인할 수 있다 (명세 10장)
+    if not is_root and (identity.get("hd") != domain or email.rpartition("@")[2] != domain):
+        raise LoginError("domain", "학교 교직원 계정만 로그인할 수 있습니다.")
 
     try:
         with SessionLocal.begin() as db:
@@ -258,7 +273,7 @@ def load_account(
                 .one_or_none()
             )
             if not is_root and (roster is None or roster["kind"] not in ("teacher", "staff")):
-                raise HTTPException(status_code=403, detail="교직원 명단에 등록되지 않았습니다.")
+                raise LoginError("not_in_roster", "교직원 명단에 등록되지 않았습니다.")
 
             if accept_consent:
                 db.execute(
@@ -451,7 +466,7 @@ def read_access(token: str | None, session_id: str | None, audience: Audience = 
 
 
 def session_cookie(
-    response: JSONResponse, name: str, value: str, seconds: int, audience: Audience
+    response: Response, name: str, value: str, seconds: int, audience: Audience
 ) -> None:
     response.set_cookie(
         cookie_name(name, audience),
@@ -464,7 +479,7 @@ def session_cookie(
 
 
 def clear_cookie(
-    response: JSONResponse, name: str, audience: Audience, *, samesite: str = "strict"
+    response: Response, name: str, audience: Audience, *, samesite: str = "strict"
 ) -> None:
     response.delete_cookie(
         cookie_name(name, audience),
@@ -482,7 +497,8 @@ def login_response(
     audience: Audience = "app",
     replace_key: str | None = None,
     previous_refresh: str | None = None,
-) -> JSONResponse:
+    response: Response | None = None,
+) -> Response:
     settings = get_settings()
     now = int(time.time())
     deadline = deadline if deadline is not None else now + settings.refresh_token_days * 86400
@@ -504,7 +520,8 @@ def login_response(
     access_token = issue_access(
         session_key("refresh", session_id, audience), account["id"], now + access_seconds, audience
     )
-    response = JSONResponse(account, headers={"Cache-Control": "no-store"})
+    if response is None:
+        response = JSONResponse(account, headers={"Cache-Control": "no-store"})
     session_cookie(response, ACCESS_COOKIE, access_token, access_seconds, audience)
     session_cookie(response, REFRESH_COOKIE, session_id, remaining, audience)
     return response
@@ -546,24 +563,51 @@ def request_cookie(request: ClientRequest, name: str, audience: Audience) -> str
     return request.cookies.get(cookie_name(name, audience))
 
 
-@router.get("/google/callback")
-@admin_router.get("/google/callback")
-def google_callback(
-    request: ClientRequest,
-    code: str | None = None,
-    state: str | None = None,
-    error: str | None = None,
-) -> JSONResponse:
-    audience = authentication_audience(request)
+def login_page(audience: Audience, **params: str) -> RedirectResponse:
+    """로그인 결과를 보여 줄 화면으로 이동. params가 없으면 로그인된 첫 화면."""
+    settings = get_settings()
+    origin, path = (
+        (settings.admin_origin, "/login")
+        if audience == "admin"
+        else (settings.web_origin, "/teacher/login")
+    )
+    url = f"{origin.rstrip('/')}{path}?{urlencode(params)}" if params else f"{origin.rstrip('/')}/"
+    return RedirectResponse(url, status_code=302, headers={"Cache-Control": "no-store"})
+
+
+def record_login(
+    request: ClientRequest, audience: Audience, *, success: bool, user_id: int | None = None
+) -> None:
+    """로그인 기록 (90일 보관). 기록에 실패해도 로그인은 막지 않는다."""
+    try:
+        ip = str(ip_address(request.client.host)) if request.client else None
+    except ValueError:
+        ip = None
+    try:
+        with SessionLocal.begin() as db:
+            db.execute(delete(LoginLog).where(LoginLog.created_at < func.now() - LOGIN_LOG_KEEP))
+            db.add(
+                LoginLog(
+                    user_id=user_id,
+                    audience=TokenAudience(audience),
+                    ip=ip,
+                    user_agent=(request.headers.get("user-agent") or "")[:300] or None,
+                    success=success,
+                )
+            )
+    except SQLAlchemyError:
+        logger.exception("로그인 기록을 저장하지 못했습니다")
+
+
+def pop_login_request(request: ClientRequest, state: str | None, audience: Audience) -> list[str]:
+    """state를 확인하고, 로그인 시작 때 저장한 이전 세션 키를 돌려준다."""
     cookie_state = request_cookie(request, STATE_COOKIE, audience)
     if not state or not cookie_state:
         raise HTTPException(status_code=400, detail="로그인 확인 정보가 없습니다.")
     if not hmac.compare_digest(state.encode(), cookie_state.encode()):
         raise HTTPException(status_code=400, detail="로그인 확인 정보가 일치하지 않습니다.")
-
-    oauth_key = session_key("oauth", state, audience)
     try:
-        raw = redis_client.getdel(oauth_key)
+        raw = redis_client.getdel(session_key("oauth", state, audience))
     except RedisError as exc:
         raise HTTPException(503, "로그인 요청을 확인할 수 없습니다.") from exc
     if raw is None:
@@ -582,40 +626,52 @@ def google_callback(
             raise ValueError
     except (KeyError, TypeError, ValueError) as exc:
         raise HTTPException(400, "로그인 요청을 다시 시작하세요.") from exc
-    switched_account = False
+    return previous_keys
+
+
+@router.get("/google/callback", status_code=302, response_class=RedirectResponse)
+@admin_router.get("/google/callback", status_code=302, response_class=RedirectResponse)
+def google_callback(
+    request: ClientRequest,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+) -> Response:
+    """브라우저가 Google에서 돌아오는 주소라 결과를 JSON이 아니라 화면 이동으로 알린다.
+
+    성공 → 첫 화면, 동의 필요 → 로그인 화면 ?consent=1, 실패 → 로그인 화면 ?error=<코드>
+    """
+    audience = authentication_audience(request)
+    stale_cookies: tuple[str, ...] = ()
     try:
+        previous_keys = pop_login_request(request, state, audience)
         if error or not code:
-            raise HTTPException(
-                status_code=400, detail="Google 로그인이 취소되었거나 실패했습니다."
-            )
+            raise HTTPException(400, "Google 로그인이 취소되었거나 실패했습니다.")
         identity = google_identity(
             exchange_google_code(code, get_google_redirect_uri(audience)), state
         )
-        switched_account = True
+        stale_cookies = (ACCESS_COOKIE, REFRESH_COOKIE, CONSENT_COOKIE)
         revoke_sessions(previous_keys + browser_session_keys(request, audience))
         account = load_account(identity, sync_profile=True)
         require_audience_role(account, audience)
         if account["consent_required"]:
             token = store_session("consent", identity, 600, audience=audience)
-            response = JSONResponse(
-                {"consent_required": True}, headers={"Cache-Control": "no-store"}
-            )
+            response = login_page(audience, consent="1")
             session_cookie(response, CONSENT_COOKIE, token, 600, audience)
+            stale_cookies = (ACCESS_COOKIE, REFRESH_COOKIE)
         else:
-            response = login_response(identity, account, audience=audience)
-    except HTTPException as exc:
-        response = JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
-
-    if switched_account:
-        replaced_cookies = (ACCESS_COOKIE, REFRESH_COOKIE, CONSENT_COOKIE)
-        if response.status_code == 200:
-            replaced_cookies = (
-                (ACCESS_COOKIE, REFRESH_COOKIE)
-                if account["consent_required"]
-                else (CONSENT_COOKIE,)
+            response = login_response(
+                identity, account, audience=audience, response=login_page(audience)
             )
-        for name in replaced_cookies:
-            clear_cookie(response, name, audience)
+            stale_cookies = (CONSENT_COOKIE,)
+            record_login(request, audience, success=True, user_id=account["id"])
+    except HTTPException as exc:
+        response = login_page(audience, error=getattr(exc, "code", "failed"))
+        if stale_cookies:
+            record_login(request, audience, success=False)
+
+    for name in stale_cookies:
+        clear_cookie(response, name, audience)
     clear_cookie(response, STATE_COOKIE, audience, samesite="lax")
     return response
 
@@ -633,7 +689,7 @@ def session_account(session: dict, audience: Audience) -> tuple[dict, dict]:
 
 @router.post("/refresh")
 @admin_router.post("/refresh")
-def refresh(request: ClientRequest) -> JSONResponse:
+def refresh(request: ClientRequest) -> Response:
     audience = authentication_audience(request)
     verify_origin(request, audience)
     token = request_cookie(request, REFRESH_COOKIE, audience)
@@ -682,7 +738,7 @@ def consent_status(request: ClientRequest, response: Response) -> ConsentStatus:
 def consent(
     request: ClientRequest,
     accepted: Annotated[StrictBool, Body(embed=True)],
-) -> JSONResponse:
+) -> Response:
     audience = authentication_audience(request)
     verify_origin(request, audience)
     if not accepted:
@@ -700,6 +756,7 @@ def consent(
         replace_key=session_key("consent", pending, audience),
     )
     clear_cookie(response, CONSENT_COOKIE, audience)
+    record_login(request, audience, success=True, user_id=account["id"])
     return response
 
 

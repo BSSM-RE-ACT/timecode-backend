@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field
@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.deps import DbDep
+from app.core.rate_limit import limit_anonymous
 from app.models.tables import DeviceSubscription, Group, GroupType
 
 
@@ -31,11 +32,17 @@ class PrivateRoute(APIRoute):
         return handle
 
 
+def limit(request: Request) -> None:
+    limit_anonymous(request, "device-subscriptions")
+
+
 router = APIRouter(
     prefix="/device-subscriptions",
     tags=["push"],
     route_class=PrivateRoute,
+    dependencies=[Depends(limit)],
     responses={
+        429: {"description": "요청 한도 초과"},
         422: {"description": "구독 형식 또는 학급 오류"},
         503: {"description": "점검 중 또는 저장소 오류"},
     },

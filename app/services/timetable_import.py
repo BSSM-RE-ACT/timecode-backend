@@ -120,7 +120,7 @@ def insert_slot(
     connection.execute(
         insert(tables.change_log).values(
             batch_id=batch_id,
-            entity="BaseSlot",
+            entity="base_slot",
             entity_id=slot_id,
             action="create",
             before=None,
@@ -205,7 +205,7 @@ def replace_class_schedule(connection, tables, slot, *, batch_id, user_id, sourc
         connection.execute(
             insert(tables.change_log).values(
                 batch_id=batch_id,
-                entity="BaseSlot",
+                entity="base_slot",
                 entity_id=slot_id,
                 action=action,
                 before=before,
