@@ -14,6 +14,7 @@ from app.api.routes import (
     imports,
     ops,
     subscriptions,
+    targets,
     timetable,
     warnings,
 )
@@ -33,6 +34,7 @@ api_router.include_router(auth.admin_router)
 api_router.include_router(base_slots.router, dependencies=writes)
 api_router.include_router(changes.router, dependencies=writes)
 api_router.include_router(timetable.router)
+api_router.include_router(targets.router)
 api_router.include_router(ask.router)
 api_router.include_router(imports.router)
 api_router.include_router(ops.router)

@@ -9,9 +9,11 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.api.deps import get_viewer
 from app.api.routes import auth, timetable
 from app.core import rate_limit
 from app.core.db import get_db
+from app.core.security import CurrentUser
 from app.main import app
 from app.models.base import Base
 from app.models.tables import (
@@ -89,8 +91,8 @@ def reader(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
                     id=1, period_set_id=1, number=1, start_time=dt.time(9), end_time=dt.time(10)
                 ),
                 Subject(id=1, name="수학"),
-                Room(id=1, name="홈교실"),
-                Room(id=2, name="실습실"),
+                Room(id=1, name="홈교실", is_special=False),
+                Room(id=2, name="실습실", is_special=True),
                 Group(id=1, code="1-1", type=GroupType.class_, name="1반", grade=1, home_room_id=1),
                 Roster(id=1, email="teacher@bssm.hs.kr", name="교사", kind=RosterKind.teacher),
                 Teacher(id=1, name="허수진"),
@@ -258,3 +260,47 @@ def test_admin_session_reveals_names(reader: TestClient, monkeypatch: pytest.Mon
         settings, "admin_google_redirect_uri", "http://other/api/admin/auth/google/callback"
     )
     assert name() == "김○늘"
+
+
+def test_target_lists(reader: TestClient) -> None:
+    """시간표를 고르는 목록 (TCB-49): 비로그인은 교사 이름을 가린다."""
+    response = reader.get("/api/groups")
+    assert response.json() == [{"id": 1, "name": "1반", "code": "1-1", "type": "class", "grade": 1}]
+    assert response.headers["Cache-Control"] == "private, no-store"
+    assert reader.get("/api/rooms").json() == [
+        {"id": 2, "name": "실습실", "is_special": True},
+        {"id": 1, "name": "홈교실", "is_special": False},
+    ]
+
+    response = reader.get("/api/teachers")
+    assert response.headers["Cache-Control"] == "private, no-store"
+    assert response.json() == [
+        {"id": 2, "name": "김○늘", "subjects": []},
+        {"id": 1, "name": "허○진", "subjects": []},
+    ]
+    app.dependency_overrides[get_viewer] = lambda: CurrentUser(1, "teacher@bssm.hs.kr", "교사", ())
+    try:
+        assert [t["name"] for t in reader.get("/api/teachers").json()] == ["김하늘", "허수진"]
+    finally:
+        app.dependency_overrides.pop(get_viewer)
+
+
+def test_masked_teacher_order_does_not_hint_names(reader: TestClient) -> None:
+    db = next(app.dependency_overrides[get_db]())
+    db.execute(text("INSERT INTO teachers (id, name) VALUES (3, '김가늘')"))
+    db.commit()
+    assert [t["id"] for t in reader.get("/api/teachers").json()] == [2, 3, 1]
+
+
+@pytest.mark.parametrize("path", ["groups", "teachers", "rooms"])
+def test_target_lists_limit_is_separate(
+    reader: TestClient, monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    over = timetable.get_settings().rate_limit_ip_per_min + 1
+    monkeypatch.setattr(
+        rate_limit.redis_client,
+        "eval",
+        lambda script, count, key, window: (over if key.startswith("rate:targets:") else 1, 30_001),
+    )
+    assert reader.get(f"/api/{path}").status_code == 429
+    assert reader.get("/api/timetable/groups/1").status_code == 200
