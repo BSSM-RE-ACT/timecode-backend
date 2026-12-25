@@ -1,31 +1,28 @@
-[금|DAY]
-[목요일|DAY]
-[THU|DAY]
-[7|PERIOD]
-[2교시|PERIOD] (09:40-10:30)
-[제4교시|PERIOD]
-[301|GROUP]
-[2학년2반|GROUP]
-[3-4반|GROUP]
-[데이터베이스|SUBJECT]
-[성공적인 직업생활|SUBJECT]⏎[남궁민|TEACHER]
-[수학Ⅰ|SUBJECT]⏎([문태경|TEACHER])
-[웹프로그래밍|SUBJECT] [서지민|TEACHER] [컴퓨터실2|ROOM]
-[진로|SUBJECT]([권나래|TEACHER])
-[미술|SUBJECT] / [미술실|ROOM]
-[3-1|GROUP]⏎[운영체제|SUBJECT]
-[2-2|GROUP]([확률과 통계|SUBJECT])
-[신동현|TEACHER]T
-[배성호|TEACHER]/[허윤진|TEACHER]
-[시청각실|ROOM]
-[제2전산실|ROOM]
-[수|DAY][3|PERIOD]
-[화|DAY] [6교시|PERIOD]
-종례
-비고
-12:30~13:30
-※ 실습 수업은 실습실에서 합니다
-2026학년도 2학기 [2-1|GROUP]
-[한소희|TEACHER] 교사별 시간표
-[토목일반|SUBJECT]
-[컴퓨터 일반|SUBJECT]⏎[양서진|TEACHER]
+[수|DAY]
+[금요일|DAY]
+[Mon|DAY]
+[4|PERIOD]
+[6교시|PERIOD]⏎14:30~15:20
+[2-4|GROUP]
+[3학년 1반|GROUP]
+[204|GROUP]
+[언어와 매체|SUBJECT]⏎[노은재|TEACHER]
+[지구과학|SUBJECT]([표지원|TEACHER])
+[네트워크 보안|SUBJECT]⏎[길하람|TEACHER]⏎([실습실3|ROOM])
+[기하|SUBJECT] [우다온|TEACHER]
+[음악|SUBJECT]⏎[음악실|ROOM]
+[1-3|GROUP] [화학|SUBJECT]
+[3-2|GROUP]⏎([심화 영어|SUBJECT])
+[천유나|TEACHER]
+[구본혁|TEACHER]쌤
+[진서우|TEACHER]·[민도현|TEACHER]
+[물리실|ROOM]
+[목|DAY][5|PERIOD]
+석식
+시수 합계
+작성: 교무부
+※ 7교시는 학년별로 다르게 운영합니다
+2027학년도 1학기 [3-3|GROUP] 시간표
+[변재희|TEACHER] 선생님 주간 시간표
+[측량|SUBJECT]
+[관광 영어|SUBJECT]⏎[진서우|TEACHER]

@@ -33,3 +33,38 @@ other | 시간표 인쇄는 어떻게 해?
 other | 안녕 반가워
 other | [이서연|TEACHER] 선생님 시간표 보여줘
 other | 엑셀 양식 어디서 받아요
+substitute | [낼|DATE] [김다은|TEACHER]쌤 [가족돌봄|REASON]으로 못 나오신대요 보강 좀 구해주세요
+substitute | [28일|DATE] [신동현|TEACHER] 선생님 [학회|REASON] 참석하셔서 [3교시|PERIOD]부터 비어요
+substitute | [2-1|GROUP] [자료구조|SUBJECT] [금요일|DATE] [4교시|PERIOD] [오건우|TEACHER] 선생님 말고 [서지민|NEW] 선생님으로 해주세요
+substitute | 안녕하세요 [내일|DATE] [2교시|PERIOD] [1학년 1반|GROUP]에 들어가실 분 계신가요? 보강이요
+substitute | [권나래|TEACHER] 선생님 [이번주 목요일|DATE] [오전|PERIOD] [외부출장|REASON]입니다
+substitute | [한소희|TEACHER] → [허윤진|NEW] [12/28|DATE] [6교시|PERIOD] [1-3|GROUP]
+substitute | [모레|DATE] [하루종일|PERIOD] [문태경|TEACHER] 선생님 [연가|REASON]
+substitute | [화요일|DATE] [3교시|PERIOD]에 [남궁민|NEW] 선생님이 [2학년 4반|GROUP] 보강 들어가십니다
+substitute | [조은|TEACHER]쌤이 아프셔서 [오늘|DATE] [5교시|PERIOD] 대신 해주실 분
+substitute | [1월 4일|DATE] [양서진|TEACHER] 교사 [직무연수|REASON], 대강 배정 부탁드립니다
+cancel | [다음 주 월요일|DATE] [1교시|PERIOD] [3-2|GROUP] 수업은 안 하기로 했어요
+cancel | [1학년 전체|GROUP] [내일|DATE] [7교시|PERIOD] 휴강해주세요
+cancel | [목요일|DATE] [프로그래밍|SUBJECT] [2-3|GROUP] 빼주세요
+cancel | [배성호|TEACHER] 선생님 [모레|DATE] 수업 다 취소
+cancel | [12월 30일|DATE] [5~7교시|PERIOD] [2학년|GROUP] 수업 없음
+cancel | [내일|DATE] [통합과학|SUBJECT] 쉬어요
+room | [1-2|GROUP] [통합사회|SUBJECT] [수요일|DATE] [3교시|PERIOD]만 [어학실|ROOM]에서 할게요
+room | [내일|DATE] [6교시|PERIOD] [2-2|GROUP] 장소 [세미나실 1|ROOM]로 바뀌었어요
+room | [오늘|DATE] [3교시|PERIOD] [서지민|TEACHER]쌤 수업은 [컴퓨터실2|ROOM]입니다
+room | [1월 6일|DATE] [2교시|PERIOD] [1학년 2반|GROUP] 교실 이동 [301호|ROOM]
+room | [금요일|DATE] [5교시|PERIOD] [3-1|GROUP] [미술실|ROOM] 사용할게요
+swap | [내일|DATE] [3교시|PERIOD]랑 [모레|DATE] [2교시|PERIOD] [2-2|GROUP] 교환 부탁드려요
+swap | [3학년 1반|GROUP] [화요일|DATE] [1교시|PERIOD] [수학|SUBJECT]을 [목요일|DATE] [6교시|PERIOD] [체육|SUBJECT]이랑 바꿀게요
+swap | [1-4|GROUP] [28일|DATE] [2교시|PERIOD] ↔ [30일|DATE] [2교시|PERIOD]
+swap | [다음주 금요일|DATE] [1-1|GROUP] [4교시|PERIOD]와 [5교시|PERIOD]를 서로 바꿔주세요
+swap | [2-3|GROUP] [월요일|DATE] [7교시|PERIOD] 수업 [수요일|DATE] [7교시|PERIOD]로 당겨줘
+event | [1/7|DATE] [2학년|GROUP] [수학여행|REASON] 출발합니다
+event | [내일|DATE] [3교시|PERIOD]에 [1학년|GROUP] [예방접종|REASON] 맞아요
+event | [월요일|DATE] [6교시~7교시|PERIOD] [전교|GROUP] [안전교육|REASON] 예정
+event | [1-1, 1-2|GROUP] [목요일|DATE] [오후|PERIOD] [견학|REASON] 갑니다
+event | [12/31|DATE] [대청소|REASON] 때문에 [7교시|PERIOD] 수업 못 합니다
+other | 이 프로그램 누가 만들었어요?
+other | [1-3|GROUP] 담임 선생님 누구세요
+other | 저장 버튼이 안 눌려요
+other | [내일|DATE] 급식 뭐 나와

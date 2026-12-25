@@ -2,7 +2,7 @@
 
 import random
 
-from ml.sentences import Piece, pick
+from ml.sentences import Piece, pick, say
 from ml.words import SHORT_SUBJECTS, person, room, subject
 
 FULL_DAYS = [("월", "MON"), ("화", "TUE"), ("수", "WED"), ("목", "THU"), ("금", "FRI")]
@@ -37,7 +37,7 @@ def period(r: random.Random) -> list[Piece]:
     ]
     if r.random() < 0.25:
         h = 8 + n
-        sep = pick(r, "~", " ~ ", "-", " - ")
+        sep = say(r, "~| ~ |-| - ")
         out += [
             (pick(r, "\n", " ", "\n("), ""),
             (f"{h:02}:{r.choice([0, 10, 30, 40])}{sep}{h + 1:02}:{r.choice([20, 30])}", ""),
@@ -74,9 +74,9 @@ def teacher(r: random.Random) -> list[Piece]:
     first = person(r)
     out: list[Piece] = [(first, "TEACHER")]
     if r.random() < 0.08:
-        out += [(pick(r, ",", ", ", "/", "·"), ""), (person(r), "TEACHER")]
+        out += [(say(r, ",|, |/|·"), ""), (person(r), "TEACHER")]
     if r.random() < 0.12:
-        out.append((pick(r, " 선생님", "T", "(T)", " 교사", "쌤"), ""))
+        out.append((say(r, " 선생님|T|(T)| 교사|쌤"), ""))
     return out
 
 
@@ -119,6 +119,12 @@ NOISE = """점심시간 점심 조회 종례 쉬는시간 청소 비고 계 합�
 학기 시작일 종료일 - . X x / 없음 · ※ ★ 월수금 확인 결재 교무부 1학기 2학기 방과후 야자 정규수업 수업시간 담당교사 과목명 교과목 요일/교시 교시/요일""".split()
 
 
+REMARKS = """변경될 수 있음|교실은 별도 표시|3월 2일부터 적용|실습은 실습실에서 진행|체육은 체육관에서 합니다|담당 교사에게 문의하세요|수업 시간은 50분입니다
+매주 바뀔 수 있습니다|동아리 활동은 격주로 운영|교과서를 준비해 주세요|창체 시간은 학년별로 다릅니다|교무부로 연락 바랍니다|이 표는 임시 시간표입니다""".replace(
+    "\n", "|"
+).split("|")
+
+
 def noise(r: random.Random) -> list[Piece]:
     kind = r.random()
     if kind < 0.55:
@@ -133,12 +139,7 @@ def noise(r: random.Random) -> list[Piece]:
     if kind < 0.8:
         return [(f"{r.choice([2026, 2027])}{pick(r, '학년도', '-', '.')} {r.randint(1, 2)}", "")]
     if kind < 0.9:
-        return [
-            (
-                f"※ {pick(r, '변경될 수 있음', '교실은 별도 표시', '3월 2일부터 적용', '실습은 실습실에서 진행')}",
-                "",
-            )
-        ]
+        return [(pick(r, "※ ", "* ", "", "- ", "참고: ") + r.choice(REMARKS), "")]
     return [(f"{r.randint(8, 40)}{pick(r, '시간', '명', '')}", "")]
 
 

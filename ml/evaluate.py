@@ -65,9 +65,11 @@ def main() -> None:
     parser.add_argument("names", nargs="*")
     parser.add_argument("--wrong", action="store_true")
     args = parser.parse_args()
-    if missing := [n for n in ("sentence", "cell") if not (WEIGHTS / f"{n}.npz").exists()]:
+    names = args.names or sorted(p.stem for p in FOLDER.glob("*.txt"))
+    kinds = sorted({n.split("_")[0] for n in names})
+    if missing := [k for k in kinds if not (WEIGHTS / f"{k}.npz").exists()]:
         parser.exit(1, f"학습된 모델이 없어요 ({', '.join(missing)}). 먼저 ml.train 을 돌리세요.\n")
-    for name in args.names or sorted(p.stem for p in FOLDER.glob("*.txt")):
+    for name in names:
         result = score(name, args.wrong)
         print(
             name, " · ".join(f"{k} {v:.1%}" if k != "문제" else f"{v}개" for k, v in result.items())
