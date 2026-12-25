@@ -27,7 +27,7 @@ class DraftChange(BaseModel):
     label: str = Field(description="예: 12/28(월) 3교시 1학년 2반 수학 · 김민준")
     change: ChangeCreate = Field(description="보강이면 new_teacher_id를 골라 채운 뒤 등록한다")
     candidates: list[FreeTeacher] = Field(
-        default_factory=list, description="보강 후보. 같은 과목 먼저, 그날 시수가 적은 순"
+        default_factory=list, description="보강 후보. 추천 순 (app/services/recommend.py)"
     )
 
 

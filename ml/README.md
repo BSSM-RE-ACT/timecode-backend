@@ -33,3 +33,16 @@ uv run python -m ml.evaluate                 # 채점
 
 잘못 알아듣는 문장이 나오면 이름을 가상 이름으로 바꿔 `eval/sentence_dev.txt`에 추가하고,
 `sentences.py`에 그 말투를 넣은 뒤 다시 학습한다. 틀린 문제는 `ml.evaluate sentence_dev --wrong`으로 본다.
+
+## 보강 교사 추천
+
+보강 기록이 50건 넘게 쌓이면 담당자가 평소 누구를 고르는지 학습해 후보 순서를 바꿀 수 있다.
+`.env`의 `DATABASE_URL`을 기록이 있는 DB로 맞추고 실행한다. DB는 읽기만 하고 몇 초면 끝난다.
+
+```sh
+uv run python -m ml.recommend --dry-run      # 점수만 보기
+uv run python -m ml.recommend                # 지금 규칙보다 나을 때만 저장
+```
+
+저장되는 `app/ai/weights/substitute.json`은 기준별 가중치 숫자뿐이다. 지우면 원래 규칙(같은 과목 먼저,
+그날 시수 적은 순)으로 돌아간다.

@@ -6,7 +6,7 @@
 
 import datetime as dt
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
@@ -28,6 +28,7 @@ from app.schemas.assistant import (
 )
 from app.schemas.change import CellRef, CellSwap, ChangeCreate
 from app.schemas.free import FreeTeacher
+from app.services import recommend
 from app.services.common import InvalidError
 from app.services.free import free_teachers
 from app.services.overlay import Cell, CellStatus
@@ -297,16 +298,19 @@ class Draft:
             else:
                 self.teacher = teacher
         free: dict[tuple[dt.date, int], list[FreeTeacher]] = {}
+        covers: dict[dt.date, Counter[int]] = {}
         for day, cell in self.lessons():
             old = self.teacher or (cell.teacher_ids[0] if cell.teacher_ids else None)
             at = (day, cell.period_number)
             if at not in free:
                 periods = free_teachers(self.db, day, cell.period_number).periods
                 free[at] = periods[0].teachers if periods else []
-            subject = key(self.names.subjects.get(cell.subject_id or 0, ""))
             candidates = [t for t in free[at] if t.id != old]
-            # sort는 순서를 지켜서 같은 과목끼리는 시수 적은 순 그대로다
-            candidates.sort(key=lambda t, s=subject: s not in map(key, t.subjects))
+            subject = self.names.subjects.get(cell.subject_id or 0, "")
+            if day not in covers:
+                covers[day] = recommend.recent_covers(self.db, day)
+            x = recommend.features(self.schedule(day), day, cell, subject, candidates, covers[day])
+            candidates = recommend.order(candidates, x)
             if self.new_teacher and all(t.id != self.new_teacher for t in candidates):
                 who = self.names.teachers[self.new_teacher]
                 self.notes.append(f"{who} 선생님은 {day_name(day)} {at[1]}교시에 비어 있지 않아요.")
