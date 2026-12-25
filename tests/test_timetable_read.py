@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.api.routes import auth, timetable
+from app.core import rate_limit
 from app.core.db import get_db
 from app.main import app
 from app.models.base import Base
@@ -126,7 +127,7 @@ def reader(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
             yield db
 
     app.dependency_overrides[get_db] = database
-    monkeypatch.setattr(timetable.redis_client, "eval", lambda *_: (1, 60_000))
+    monkeypatch.setattr(rate_limit.redis_client, "eval", lambda *_: (1, 60_000))
     try:
         with TestClient(app) as client:
             yield client
@@ -166,7 +167,7 @@ def test_week_navigation_and_limit(reader: TestClient, monkeypatch: pytest.Monke
         keys.append(key)
         return len(keys) * timetable.get_settings().rate_limit_ip_per_min, 30_001
 
-    monkeypatch.setattr(timetable.redis_client, "eval", consume)
+    monkeypatch.setattr(rate_limit.redis_client, "eval", consume)
     assert reader.get(url).status_code == 200
     response = reader.get("/api/timetable/teachers/2")
     assert response.status_code == 429

@@ -1,46 +1,19 @@
 import datetime as dt
-import math
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
-from redis.exceptions import RedisError
 from sqlalchemy import func, select
 
 from app.api.deps import DbDep, get_viewer
 from app.core.config import get_settings
-from app.core.redis import redis_client
+from app.core.rate_limit import limit_anonymous
 from app.core.security import CurrentUser, get_current_user
 from app.models.tables import Roster, RosterKind, Teacher, User
 from app.schemas.timetable import TimetableRead
 from app.services.timetable_read import TARGET_MODELS, Target, read_days
 
 router = APIRouter(prefix="/timetable", tags=["timetable"])
-WINDOW_MS = 60_000
-RATE_LIMIT = """
-local count = redis.call('INCR', KEYS[1])
-local ttl = redis.call('PTTL', KEYS[1])
-if ttl < 0 then
-    redis.call('PEXPIRE', KEYS[1], ARGV[1])
-    ttl = tonumber(ARGV[1])
-end
-return {count, ttl}
-"""
-
-
-def limit_anonymous(request: Request) -> None:
-    # Uvicorn sets request.client from proxy headers only for configured trusted peers.
-    address = request.client.host if request.client else "unknown"
-    try:
-        count, ttl = redis_client.eval(RATE_LIMIT, 1, f"rate:timetable:{address}", WINDOW_MS)
-    except RedisError as exc:
-        raise HTTPException(503, "조회 요청 제한을 확인할 수 없습니다.") from exc
-    if count > get_settings().rate_limit_ip_per_min:
-        raise HTTPException(
-            429,
-            "시간표 조회 요청이 너무 많습니다.",
-            headers={"Retry-After": str(max(1, math.ceil(ttl / 1000)))},
-        )
 
 
 def date_range(week: dt.date | None, day: dt.date | None) -> tuple[dt.date, dt.date]:
@@ -69,7 +42,7 @@ def get_timetable(
 ) -> TimetableRead:
     logged_in = get_viewer(request) is not None
     if not logged_in:
-        limit_anonymous(request)
+        limit_anonymous(request, "timetable")
     start, end = date_range(week, day)
     if db.get(TARGET_MODELS[target], target_id) is None:
         raise HTTPException(404, "시간표 조회 대상을 찾을 수 없습니다.")

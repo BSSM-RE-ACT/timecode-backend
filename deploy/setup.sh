@@ -27,6 +27,7 @@ else
   umask 077
   sed -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" \
     -e "s/^JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" \
+    -e "s/^MCP_SIGNING_KEY=.*/MCP_SIGNING_KEY=$(openssl rand -hex 32)/" \
     "$SRC/prod.env.example" > "$DIR/.env"
   password=$(sed -n 's/^POSTGRES_PASSWORD=//p' "$DIR/.env")
   sed -i "s/<POSTGRES_PASSWORD>/$password/" "$DIR/.env"

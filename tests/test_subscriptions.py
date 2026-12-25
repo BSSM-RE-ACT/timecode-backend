@@ -1,10 +1,21 @@
 import pytest
 from sqlalchemy import select
 
+from app.core import rate_limit
 from app.models.tables import DeviceSubscription, GroupType, SystemSetting
 
 URL = "/api/device-subscriptions"
 TOKEN = "a" * 64
+
+
+@pytest.fixture(autouse=True)
+def requests(monkeypatch):
+    """요청 제한용 Redis 대신 쓰는 횟수. 값을 바꾸면 한도 초과를 흉내 낼 수 있다."""
+    state = {"count": 1}
+    monkeypatch.setattr(
+        rate_limit.redis_client, "eval", lambda *args: [state["count"], rate_limit.WINDOW_MS]
+    )
+    return state
 
 
 def body(*ids):
@@ -67,3 +78,11 @@ def test_storage_failure_hides_token(anon, seed, db, monkeypatch, method):
     response = anon.request(method, URL, json=payload)
     assert response.status_code == 503
     assert TOKEN not in response.text
+
+
+def test_rate_limit(anon, seed, db, requests):
+    requests["count"] = rate_limit.get_settings().rate_limit_ip_per_min + 1
+    response = anon.put(URL, json=body(seed.g1.id))
+    assert response.status_code == 429
+    assert response.headers["Retry-After"] == "60"
+    assert db.scalar(select(DeviceSubscription)) is None
