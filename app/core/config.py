@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     extra_cors_origins: str = ""  # 쉼표 구분
 
     # 시간표 규칙 (4장)
-    max_period: int = Field(default=7, ge=1)
+    max_period: int = Field(default=7, ge=1, le=7)  # 정규만. 방과후는 core/periods.py
 
     # 모니터링 — 비어 있으면 Sentry 끔
     sentry_dsn: str = ""
