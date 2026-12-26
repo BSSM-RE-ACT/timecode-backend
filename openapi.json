@@ -1715,6 +1715,66 @@
         }
       }
     },
+    "/api/periods": {
+      "get": {
+        "tags": [
+          "timetable"
+        ],
+        "summary": "Periods",
+        "operationId": "periods_api_periods_get",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PeriodItem"
+                  },
+                  "title": "Response Periods Api Periods Get"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "비로그인 조회 한도 초과",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "요청 제한 저장소 사용 불가"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/ask": {
       "post": {
         "tags": [
@@ -5909,6 +5969,31 @@
           "text"
         ],
         "title": "NoticeRead"
+      },
+      "PeriodItem": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "start_time": {
+            "type": "string",
+            "format": "time",
+            "title": "Start Time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "time",
+            "title": "End Time"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "start_time",
+          "end_time"
+        ],
+        "title": "PeriodItem"
       },
       "PushLogView": {
         "properties": {

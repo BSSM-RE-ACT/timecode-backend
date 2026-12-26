@@ -30,6 +30,34 @@ def mask_teacher(name: str) -> str:
     return name[:1] + "○" + name[2:] if len(name) >= 2 else name
 
 
+def read_periods(db: Session, day: dt.date, *, max_period: int) -> list[Period]:
+    """그 날짜에 적용되는 교시표. 날짜별로 정한 교시표가 없으면 학기의 기본을 쓴다."""
+    term_id = db.scalar(
+        select(Term.id)
+        .where(Term.start_date <= day, Term.end_date >= day)
+        .order_by(Term.start_date.desc(), Term.id.desc())
+        .limit(1)
+    )
+    if term_id is None:
+        return []
+    set_id = db.scalar(select(DaySchedule.period_set_id).where(DaySchedule.date == day))
+    if set_id is None:
+        # read_days와 같이 이름이 겹치면 나중에 만든 것을 쓴다
+        set_id = db.scalar(
+            select(PeriodSet.id)
+            .where(PeriodSet.name == "기본", PeriodSet.term_id == term_id)
+            .order_by(PeriodSet.id.desc())
+            .limit(1)
+        )
+    return list(
+        db.scalars(
+            select(Period)
+            .where(Period.period_set_id == set_id, Period.number.between(1, max_period))
+            .order_by(Period.number)
+        )
+    )
+
+
 def read_days(
     db: Session,
     target: Target,

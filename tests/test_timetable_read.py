@@ -292,7 +292,7 @@ def test_masked_teacher_order_does_not_hint_names(reader: TestClient) -> None:
     assert [t["id"] for t in reader.get("/api/teachers").json()] == [2, 3, 1]
 
 
-@pytest.mark.parametrize("path", ["groups", "teachers", "rooms"])
+@pytest.mark.parametrize("path", ["groups", "teachers", "rooms", "periods?date=2027-03-01"])
 def test_target_lists_limit_is_separate(
     reader: TestClient, monkeypatch: pytest.MonkeyPatch, path: str
 ) -> None:
@@ -304,3 +304,28 @@ def test_target_lists_limit_is_separate(
     )
     assert reader.get(f"/api/{path}").status_code == 429
     assert reader.get("/api/timetable/groups/1").status_code == 200
+
+
+def test_periods_follow_the_day(reader: TestClient) -> None:
+    """교시 시각 (TCB-50): 날짜별 교시표가 있으면 그것을, 없으면 학기의 기본을 준다."""
+    db = next(app.dependency_overrides[get_db]())
+    db.add_all(
+        [
+            Period(id=2, period_set_id=2, number=1, start_time=dt.time(9), end_time=dt.time(9, 40)),
+            Period(id=3, period_set_id=1, number=8, start_time=dt.time(17), end_time=dt.time(18)),
+        ]
+    )
+    db.commit()
+
+    def periods(day: dt.date) -> list[dict]:
+        response = reader.get("/api/periods", params={"date": day.isoformat()})
+        assert response.status_code == 200
+        return response.json()
+
+    # 정규 수업 교시(1~7)만 준다
+    assert periods(MONDAY) == [{"number": 1, "start_time": "09:00:00", "end_time": "10:00:00"}]
+    short = periods(MONDAY + dt.timedelta(days=7))
+    assert short == [{"number": 1, "start_time": "09:00:00", "end_time": "09:40:00"}]
+    # 학기 밖
+    assert periods(dt.date(2027, 8, 1)) == []
+    assert reader.get("/api/periods").status_code == 422
