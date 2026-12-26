@@ -1,15 +1,17 @@
-"""시간표를 볼 대상(반·선생님·교실) 선택 목록. 누구나 볼 수 있다."""
+"""시간표를 볼 대상(반·선생님·교실) 선택 목록과 교시 시각. 누구나 볼 수 있다."""
 
+import datetime as dt
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import select
 
 from app.api.deps import DbDep, ViewerDep
+from app.core.config import get_settings
 from app.core.rate_limit import limit_anonymous
 from app.models.tables import Group, Room, Teacher
-from app.schemas.target import GroupItem, RoomItem, TeacherItem
-from app.services.timetable_read import mask_teacher
+from app.schemas.target import GroupItem, PeriodItem, RoomItem, TeacherItem
+from app.services.timetable_read import mask_teacher, read_periods
 
 
 def viewer_logged_in(request: Request, response: Response, viewer: ViewerDep) -> bool:
@@ -58,4 +60,12 @@ def rooms(db: DbDep) -> list[RoomItem]:
     return [
         RoomItem(id=r.id, name=r.name, is_special=r.is_special)
         for r in db.scalars(select(Room).order_by(Room.name))
+    ]
+
+
+@router.get("/periods", dependencies=[Depends(viewer_logged_in)])
+def periods(db: DbDep, date: dt.date) -> list[PeriodItem]:
+    return [
+        PeriodItem(number=p.number, start_time=p.start_time, end_time=p.end_time)
+        for p in read_periods(db, date, max_period=get_settings().max_period)
     ]
