@@ -1,4 +1,5 @@
 import datetime as dt
+from collections.abc import Collection
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
@@ -7,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import DbDep, get_viewer
-from app.core.config import get_settings
+from app.core.periods import LAST_PERIOD
 from app.core.rate_limit import limit_anonymous
 from app.core.security import CurrentUser, get_current_user
 from app.models.tables import Roster, RosterKind, Teacher, User
@@ -47,7 +48,7 @@ def get_timetable(
     start, end = date_range(week, day)
     if db.get(TARGET_MODELS[target], target_id) is None:
         raise HTTPException(404, "시간표 조회 대상을 찾을 수 없습니다.")
-    return timetable_response(target, target_id, response, db, start, end, logged_in)
+    return timetable_response(target, [target_id], response, db, start, end, logged_in)
 
 
 def own_teacher_ids(db: Session, user: CurrentUser) -> list[int]:
@@ -69,7 +70,7 @@ def own_teacher_ids(db: Session, user: CurrentUser) -> list[int]:
 
 def timetable_response(
     target: Target,
-    target_id: int,
+    target_ids: Collection[int],
     response: Response,
     db: DbDep,
     start: dt.date,
@@ -83,11 +84,11 @@ def timetable_response(
         days=read_days(
             db,
             target,
-            target_id,
+            target_ids,
             start,
             end,
             reveal_names=reveal_names,
-            max_period=get_settings().max_period,
+            last_period=LAST_PERIOD,
         ),
     )
 
@@ -128,7 +129,27 @@ def my_timetable(
     if len(teacher_ids) > 1:
         raise HTTPException(409, "교사 명단에 중복 연결이 있습니다.")
     start, end = date_range(week, day)
-    return timetable_response("teachers", teacher_ids[0], response, db, start, end, True)
+    return timetable_response("teachers", teacher_ids, response, db, start, end, True)
+
+
+@router.get("/custom", responses={429: ERRORS[429], 503: ERRORS[503]})
+def custom(
+    request: Request,
+    response: Response,
+    db: DbDep,
+    groups: Annotated[
+        list[TargetId],
+        Query(min_length=1, max_length=20, description="내 반과 고른 방과후 강좌의 id"),
+    ],
+    week: Week = None,
+    day: Day = None,
+) -> TimetableRead:
+    """여러 그룹을 한 시간표로 합친다. 없는 id는 건너뛴다 (강좌가 지워졌을 수 있다)."""
+    logged_in = get_viewer(request) is not None
+    if not logged_in:
+        limit_anonymous(request, "timetable")
+    start, end = date_range(week, day)
+    return timetable_response("groups", groups, response, db, start, end, logged_in)
 
 
 @router.get("/groups/{id}", responses=ERRORS)

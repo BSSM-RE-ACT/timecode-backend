@@ -1231,6 +1231,92 @@
       }
     },
     "/api/afterschool/courses": {
+      "get": {
+        "tags": [
+          "afterschool"
+        ],
+        "summary": "List Courses",
+        "description": "그 주(비면 이번 주)에 열리는 강좌와 시간. 변경은 시간표 조회에서 본다.",
+        "operationId": "list_courses_api_afterschool_courses_get",
+        "parameters": [
+          {
+            "name": "week",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "조회할 주의 월요일",
+              "title": "Week"
+            },
+            "description": "조회할 주의 월요일"
+          },
+          {
+            "name": "term_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "주 대신 학기 전체를 볼 때",
+              "title": "Term Id"
+            },
+            "description": "주 대신 학기 전체를 볼 때"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CourseRead"
+                  },
+                  "title": "Response List Courses Api Afterschool Courses Get"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "비로그인 조회 한도 초과",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "요청 제한 저장소 사용 불가"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "afterschool"
@@ -1239,14 +1325,14 @@
         "description": "강좌와 요일·시간을 한꺼번에 등록. 같은 이름의 과목이 없으면 함께 만든다.",
         "operationId": "create_course_api_afterschool_courses_post",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CourseWrite"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -1651,6 +1737,108 @@
         }
       }
     },
+    "/api/timetable/custom": {
+      "get": {
+        "tags": [
+          "timetable"
+        ],
+        "summary": "Custom",
+        "description": "여러 그룹을 한 시간표로 합친다. 없는 id는 건너뛴다 (강좌가 지워졌을 수 있다).",
+        "operationId": "custom_api_timetable_custom_get",
+        "parameters": [
+          {
+            "name": "groups",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "minItems": 1,
+              "maxItems": 20,
+              "description": "내 반과 고른 방과후 강좌의 id",
+              "title": "Groups"
+            },
+            "description": "내 반과 고른 방과후 강좌의 id"
+          },
+          {
+            "name": "week",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "조회할 주의 월요일",
+              "title": "Week"
+            },
+            "description": "조회할 주의 월요일"
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "하루치 조회 날짜",
+              "title": "Date"
+            },
+            "description": "하루치 조회 날짜"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimetableRead"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "비로그인 조회 한도 초과",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "요청 제한 저장소 사용 불가"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/timetable/groups/{id}": {
       "get": {
         "tags": [
@@ -1948,6 +2136,7 @@
           "timetable"
         ],
         "summary": "Groups",
+        "description": "반과 분반. 방과후 강좌는 GET /afterschool/courses에서 고른다.",
         "operationId": "groups_api_groups_get",
         "responses": {
           "200": {

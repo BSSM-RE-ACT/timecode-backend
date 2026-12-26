@@ -6,6 +6,8 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query, status
 
 from app.api.deps import DbDep, EditorDep
+from app.api.routes.targets import LoggedIn
+from app.api.routes.timetable import ERRORS, Week, date_range
 from app.schemas.afterschool import (
     BlockChangeCreate,
     BlockChangeUpdate,
@@ -16,11 +18,29 @@ from app.schemas.afterschool import (
 from app.schemas.change import ChangeBatchRead, ChangeRead, ChangeValidation
 from app.schemas.issue import ConflictResponse
 from app.services import afterschool as service
+from app.services.common import InvalidError
+from app.services.timetable_read import mask_teacher
 
 router = APIRouter(prefix="/afterschool", tags=["afterschool"])
 CONFLICT: dict[int | str, dict[str, Any]] = {
     409: {"model": ConflictResponse, "description": "교사·교실 충돌 또는 동시 수정"}
 }
+
+
+@router.get("/courses", responses={429: ERRORS[429], 503: ERRORS[503]})
+def list_courses(
+    db: DbDep,
+    logged_in: LoggedIn,
+    week: Week = None,
+    term_id: Annotated[int | None, Query(description="주 대신 학기 전체를 볼 때")] = None,
+) -> list[CourseRead]:
+    """그 주(비면 이번 주)에 열리는 강좌와 시간. 변경은 시간표 조회에서 본다."""
+    show = str if logged_in else mask_teacher
+    if term_id is not None:
+        if week is not None:
+            raise InvalidError("week와 term_id는 함께 사용할 수 없습니다")
+        return service.list_courses(db, term_id=term_id, show=show)
+    return service.week_courses(db, date_range(week, None)[0], show=show)
 
 
 @router.post(

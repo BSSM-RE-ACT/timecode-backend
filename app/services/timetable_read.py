@@ -1,5 +1,6 @@
 import datetime as dt
 from collections import defaultdict
+from collections.abc import Collection
 from typing import Literal
 
 from sqlalchemy import select
@@ -30,7 +31,7 @@ def mask_teacher(name: str) -> str:
     return name[:1] + "○" + name[2:] if len(name) >= 2 else name
 
 
-def read_periods(db: Session, day: dt.date, *, max_period: int) -> list[Period]:
+def read_periods(db: Session, day: dt.date, *, last_period: int) -> list[Period]:
     """그 날짜에 적용되는 교시표. 날짜별로 정한 교시표가 없으면 학기의 기본을 쓴다."""
     term_id = db.scalar(
         select(Term.id)
@@ -52,7 +53,7 @@ def read_periods(db: Session, day: dt.date, *, max_period: int) -> list[Period]:
     return list(
         db.scalars(
             select(Period)
-            .where(Period.period_set_id == set_id, Period.number.between(1, max_period))
+            .where(Period.period_set_id == set_id, Period.number.between(1, last_period))
             .order_by(Period.number)
         )
     )
@@ -61,13 +62,15 @@ def read_periods(db: Session, day: dt.date, *, max_period: int) -> list[Period]:
 def read_days(
     db: Session,
     target: Target,
-    target_id: int,
+    target_ids: Collection[int],
     start: dt.date,
     end: dt.date,
     *,
     reveal_names: bool,
-    max_period: int,
+    last_period: int,
 ) -> list[TimetableDay]:
+    """target_ids 중 하나라도 걸리는 수업을 날짜별로."""
+    wanted = set(target_ids)
     terms = db.scalars(
         select(Term)
         .where(Term.start_date <= end, Term.end_date >= start)
@@ -133,16 +136,16 @@ def read_days(
             base = base_cells(slots[term.id], day)
             for cell in resolve_day(day, slots[term.id], changes, parents=parents):
                 if cell.status == CellStatus.cancelled or not (
-                    1 <= cell.period_number <= max_period and cell.period_number in permitted
+                    1 <= cell.period_number <= last_period and cell.period_number in permitted
                 ):
                     continue
                 values = lesson(cell)
                 matches = (
-                    target_id == cell.group_id or target_id in parents[cell.group_id]
+                    cell.group_id in wanted or not wanted.isdisjoint(parents[cell.group_id])
                     if target == "groups"
-                    else target_id in cell.teacher_ids
+                    else not wanted.isdisjoint(cell.teacher_ids)
                     if target == "teachers"
-                    else values.room is not None and target_id == values.room.id
+                    else values.room is not None and values.room.id in wanted
                 )
                 if matches:
                     previous = base.get((cell.period_number, cell.group_id))
