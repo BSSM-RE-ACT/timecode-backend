@@ -176,3 +176,28 @@ def test_latest_preview_replaces_only_own_previous(access):
     second = server.validate_rows([access])["preview_id"]
     assert server.upload_timetable(first) == {"error": "validate_again"}
     assert "batch_id" in server.upload_timetable(second)
+
+
+def test_afterschool_rows(access, db, seed):
+    db.add_all(
+        Period(
+            period_set_id=db.scalar(select(PeriodSet.id)),
+            number=n,
+            start_time=time(n),
+            end_time=time(n + 1),
+        )
+        for n in (8, 9)
+    )
+    db.commit()
+    schema = server.get_template_schema()["afterschool"]
+    values = ["2099-1", "2099-03-02", "2099-06-30", "로봇 제작", "전체", "월", "방과후1"]
+    row = dict(zip(schema["columns"], [*values, access["교사"], ""], strict=True))
+    result = server.validate_rows(courses=[row])
+    assert result["violations"] == []
+    assert server.upload_timetable(result["preview_id"])["row_counts"] == {"방과후": 1}
+    late = server.validate_rows(courses=[{**row, "강좌명": "코딩", "시간": "방과후2"}])
+    assert {(v["sheet"], v["cell"]) for v in late["violations"]} == {("방과후", "G2")}
+    # 학생 명단 칸과 이메일은 받지 않는다
+    refused = {"error": "invalid_or_private_data"}
+    assert server.validate_rows(courses=[{**row, "학생": "홍길동"}]) == refused
+    assert server.validate_rows(courses=[{**row, "강좌명": "a@b.kr"}]) == refused
