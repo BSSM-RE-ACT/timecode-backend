@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.api.deps import get_viewer
-from app.api.routes import auth, timetable
+from app.api.routes import auth
 from app.core import rate_limit
 from app.core.db import get_db
 from app.core.security import CurrentUser
@@ -167,7 +167,7 @@ def test_week_navigation_and_limit(reader: TestClient, monkeypatch: pytest.Monke
 
     def consume(script, count, key, window):
         keys.append(key)
-        return len(keys) * timetable.get_settings().rate_limit_ip_per_min, 30_001
+        return len(keys) * rate_limit.get_settings().rate_limit_ip_per_min, 30_001
 
     monkeypatch.setattr(rate_limit.redis_client, "eval", consume)
     assert reader.get(url).status_code == 200
@@ -296,7 +296,7 @@ def test_masked_teacher_order_does_not_hint_names(reader: TestClient) -> None:
 def test_target_lists_limit_is_separate(
     reader: TestClient, monkeypatch: pytest.MonkeyPatch, path: str
 ) -> None:
-    over = timetable.get_settings().rate_limit_ip_per_min + 1
+    over = rate_limit.get_settings().rate_limit_ip_per_min + 1
     monkeypatch.setattr(
         rate_limit.redis_client,
         "eval",
@@ -312,7 +312,7 @@ def test_periods_follow_the_day(reader: TestClient) -> None:
     db.add_all(
         [
             Period(id=2, period_set_id=2, number=1, start_time=dt.time(9), end_time=dt.time(9, 40)),
-            Period(id=3, period_set_id=1, number=8, start_time=dt.time(17), end_time=dt.time(18)),
+            Period(id=3, period_set_id=1, number=12, start_time=dt.time(17), end_time=dt.time(18)),
         ]
     )
     db.commit()
@@ -322,7 +322,7 @@ def test_periods_follow_the_day(reader: TestClient) -> None:
         assert response.status_code == 200
         return response.json()
 
-    # 정규 수업 교시(1~7)만 준다
+    # 방과후까지(1~11)만 준다
     assert periods(MONDAY) == [{"number": 1, "start_time": "09:00:00", "end_time": "10:00:00"}]
     short = periods(MONDAY + dt.timedelta(days=7))
     assert short == [{"number": 1, "start_time": "09:00:00", "end_time": "09:40:00"}]

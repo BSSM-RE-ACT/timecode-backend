@@ -9,6 +9,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_viewer
+from app.api.routes import targets, timetable
+from app.main import app
 from app.models.tables import (
     BaseSlot,
     Change,
@@ -19,6 +22,7 @@ from app.models.tables import (
     PeriodSet,
     Subject,
 )
+from tests.test_conflicts import add_slot
 
 COURSES = "/api/afterschool/courses"
 CHANGES = "/api/afterschool/changes"
@@ -249,3 +253,69 @@ def test_free_and_hours(client: TestClient, school: SimpleNamespace) -> None:
 
 def test_permissions(teacher_client: TestClient, school: SimpleNamespace) -> None:
     assert teacher_client.post(COURSES, json=course(school)).status_code == 403
+
+
+# ---------- 조회 ----------
+@pytest.fixture
+def visitor(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    """강좌는 관리자로 등록하고 조회는 비로그인으로 한다."""
+    monkeypatch.setattr(targets, "limit_anonymous", lambda *_: None)
+    monkeypatch.setattr(timetable, "limit_anonymous", lambda *_: None)
+    monkeypatch.setattr(timetable, "get_viewer", lambda _: None)
+    monkeypatch.setitem(app.dependency_overrides, get_viewer, lambda: None)
+    return client
+
+
+def test_course_list(visitor: TestClient, school: SimpleNamespace) -> None:
+    robot = session(teacher_ids=[school.t1.id], room_id=school.room.id)
+    create(visitor, course(school, "로봇 제작", robot, session(weekday=3, block=2), grade=1))
+    create(visitor, course(school, "제빵", session(effective_from="2099-05-01")))
+
+    [only] = visitor.get(COURSES, params={"week": str(MON)}).json()
+    assert (only["name"], only["grade"]) == ("로봇 제작", 1)
+    first = only["sessions"][0]
+    assert (first["weekday"], first["block"]) == (1, 1)
+    assert [t["name"] for t in first["teachers"]] == ["김○생"]
+    assert first["room"]["name"] == "테스트실"
+    both = visitor.get(COURSES, params={"term_id": school.term.id}).json()
+    assert [c["name"] for c in both] == ["로봇 제작", "제빵"]
+    assert visitor.get(COURSES, params={"week": "2099-03-10"}).status_code == 422
+    # 강좌는 반을 고르는 목록에 나오지 않는다
+    assert {g["type"] for g in visitor.get("/api/groups").json()} == {"class"}
+    numbers = [p["number"] for p in visitor.get("/api/periods", params={"date": str(MON)}).json()]
+    assert numbers == list(range(1, 12))
+
+
+def test_course_starting_midweek(visitor: TestClient, school: SimpleNamespace) -> None:
+    """수요일에 시작하면 그 주 월요일 시간은 아직 없다."""
+    span = {"effective_from": "2099-03-11"}
+    create(visitor, course(school, "제빵", session(**span), session(weekday=4, **span)))
+    [only] = visitor.get(COURSES, params={"week": str(MON)}).json()
+    assert [s["weekday"] for s in only["sessions"]] == [4]
+
+
+def test_custom_timetable(visitor: TestClient, school: SimpleNamespace, db: Session) -> None:
+    add_slot(db, school, 1, [school.g1], [school.t2])
+    add_slot(db, school, 1, [school.g2], [])
+    robot = create(visitor, course(school, "로봇 제작", session(teacher_ids=[school.t1.id])))
+    create(visitor, course(school, "코딩", session()))
+    cancel = {"date": str(MON), "block": 1, "group_id": robot["id"], "type": "cancel"}
+
+    def cells(*groups: int) -> list[tuple]:
+        res = visitor.get("/api/timetable/custom", params={"groups": groups, "week": str(MON)})
+        assert res.status_code == 200, res.text
+        return [
+            (c["period_number"], c["group"]["name"], c["teachers"][0]["name"])
+            for c in res.json()["days"][0]["cells"]
+        ]
+
+    mine = [(1, "테스트 1반", "이○생"), (8, "로봇 제작", "김○생"), (9, "로봇 제작", "김○생")]
+    assert cells(school.g1.id, robot["id"]) == mine
+    assert cells(school.g1.id, 2147483) == mine[:1]  # 지워진 강좌는 건너뛴다
+    # 교사별 시간표에도 방과후가 나온다
+    url = f"/api/timetable/teachers/{school.t1.id}"
+    days = visitor.get(url, params={"week": str(MON)}).json()["days"]
+    assert [c["period_number"] for c in days[0]["cells"]] == [8, 9]
+    assert visitor.post(CHANGES, json=cancel).status_code == 201
+    assert cells(school.g1.id, robot["id"]) == mine[:1]
+    assert visitor.get("/api/timetable/custom").status_code == 422
