@@ -298,7 +298,7 @@ class Draft:
         found = []
         for day in self.school_days():
             s = self.schedule(day)
-            matched = [
+            found_here = [
                 (day, c)
                 for c in s.cells(day)
                 if c.has_lesson
@@ -307,6 +307,9 @@ class Draft:
                 and (not self.subjects or c.subject_id in self.subjects)
                 and (self.teacher is None or self.teacher in c.teacher_ids)
             ]
+            matched = [(d, c) for d, c in found_here if c.period_number <= self.max_period]
+            if len(matched) < len(found_here):
+                self.notes.append(f"{day_name(day)} 방과후 수업은 방과후 화면에서 바꿔 주세요.")
             if not matched:
                 self.notes.append(f"{day_name(day)}에는 조건에 맞는 수업이 없어요.")
             found += matched

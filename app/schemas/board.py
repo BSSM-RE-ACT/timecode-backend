@@ -2,6 +2,7 @@ import datetime as dt
 
 from pydantic import BaseModel, Field
 
+from app.models.tables import GroupType
 from app.schemas.compare import LessonRead
 from app.services.overlay import CellStatus
 
@@ -15,7 +16,8 @@ class BoardGroup(BaseModel):
     id: int
     code: str
     name: str
-    grade: int
+    type: GroupType
+    grade: int | None = Field(description="방과후 강좌가 전 학년 대상이면 null")
     parent_ids: list[int] = Field(description="분반·이동수업이면 소속 반")
 
 

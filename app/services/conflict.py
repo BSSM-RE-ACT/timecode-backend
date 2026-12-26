@@ -156,6 +156,19 @@ def find_lock(s: Schedule, day: dt.date, cell: Cell, base: Cell | None) -> SlotL
     return next((x for x in s.locks if _lock_matches(s, x, day, cell, base)), None)
 
 
+def lock_issue(day: dt.date, cell: Cell, lock: SlotLock) -> Issue:
+    reason = f": {lock.reason}" if lock.reason else ""
+    return Issue(
+        IssueCode.slot_locked,
+        day,
+        "고정된 칸이라 바꿀 수 없습니다 ({groups})" + _escape(reason),
+        cell.period_number,
+        group_ids=(cell.group_id,),
+        change_ids=cell.change_ids,
+        detail=(cell.status, cell.subject_id, cell.teacher_ids, cell.room_id),
+    )
+
+
 def _locked(s: Schedule, day: dt.date, cells: list[Cell]) -> Iterator[Issue]:
     base = s.base(day)
     for cell in cells:
@@ -169,16 +182,7 @@ def _locked(s: Schedule, day: dt.date, cells: list[Cell]) -> Iterator[Issue]:
             continue  # 실제로 달라진 게 없음
         lock = find_lock(s, day, cell, old)
         if lock is not None:
-            reason = f": {lock.reason}" if lock.reason else ""
-            yield Issue(
-                IssueCode.slot_locked,
-                day,
-                "고정된 칸이라 바꿀 수 없습니다 ({groups})" + _escape(reason),
-                cell.period_number,
-                group_ids=(cell.group_id,),
-                change_ids=cell.change_ids,
-                detail=value,
-            )
+            yield lock_issue(day, cell, lock)
 
 
 # ---------- 경고 ----------

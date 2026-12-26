@@ -15,6 +15,7 @@ from app.schemas.change import (
     ChangeUpdate,
     ChangeValidation,
 )
+from app.schemas.common import Version
 from app.schemas.issue import ConflictResponse
 from app.services import change as service
 from app.services.swap import swap_cells
@@ -123,6 +124,9 @@ def update_change(change_id: int, data: ChangeUpdate, db: DbDep, user: EditorDep
     return service.update_change(db, change_id, data, user.id)
 
 
-@router.delete("/{change_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_change(change_id: int, db: DbDep, user: EditorDep) -> None:
-    service.delete_change(db, change_id, user.id)
+@router.delete("/{change_id}", status_code=status.HTTP_204_NO_CONTENT, responses=CONFLICT)
+def delete_change(
+    change_id: int, db: DbDep, user: EditorDep, version: Annotated[Version | None, Query()] = None
+) -> None:
+    """묶인 짝도 함께 지운다. 지운 뒤에 시간표가 겹치거나, 보낸 version이 현재 값과 다르면 409."""
+    service.delete_change(db, change_id, user.id, version)

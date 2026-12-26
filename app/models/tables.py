@@ -13,6 +13,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Index,
     Integer,
     SmallInteger,
     String,
@@ -61,6 +62,7 @@ class GroupType(enum.StrEnum):
     class_ = "class"  # 반
     major = "major"  # 전공 분반
     elective = "elective"  # 선택 이동수업
+    afterschool = "afterschool"  # 방과후 강좌
 
 
 class ChangeScope(enum.StrEnum):
@@ -164,7 +166,7 @@ class Period(Base):
     __table_args__ = (UniqueConstraint("period_set_id", "number"),)
     id: Mapped[int] = pk()
     period_set_id: Mapped[int] = fk("period_sets.id")
-    number: Mapped[int] = small()  # 1~7 (MAX_PERIOD=7)
+    number: Mapped[int] = small()  # 정규 1~7 (MAX_PERIOD=7), 방과후 8~11
     start_time: Mapped[dt.time]
     end_time: Mapped[dt.time]
 
@@ -226,7 +228,7 @@ class Group(Base):
     id: Mapped[int] = pk()
     code: Mapped[str] = mapped_column(String, unique=True)  # 예: 1-1, SW-A
     type: Mapped[GroupType] = pg_enum(GroupType)
-    grade: Mapped[int] = small()
+    grade: Mapped[int | None] = small()  # 방과후 강좌가 전 학년 대상이면 비운다
     name: Mapped[str]
     home_room_id: Mapped[int | None] = fk("rooms.id")
 
@@ -284,7 +286,7 @@ class Change(TimestampMixin, Base):
     subject_id: Mapped[int | None] = fk("subjects.id")
     new_teacher_id: Mapped[int | None] = fk("teachers.id")
     room_id: Mapped[int | None] = fk("rooms.id")
-    swap_pair_id: Mapped[uuid.UUID | None] = mapped_column(index=True)  # 교체 2건 묶음
+    swap_pair_id: Mapped[uuid.UUID | None] = mapped_column(index=True)  # 교체·방과후 변경 2건 묶음
     memo: Mapped[str | None] = mapped_column(Text)
     version: Mapped[int] = mapped_column(server_default="1")
     created_by: Mapped[int] = fk("users.id")
@@ -320,17 +322,23 @@ class ImportBatch(Base):
 
 
 class UndoStack(Base):
+    """관리자가 한 번에 한 일. 딸린 이력은 ChangeLog.op_id"""
+
     __tablename__ = "undo_stacks"
     id: Mapped[int] = pk()
     user_id: Mapped[int] = fk("users.id")
-    batch_id: Mapped[int]  # ChangeLog 묶음 단위
+    # 실행 취소 대상인지. 실행 취소 자체의 기록이거나 redo할 수 없게 된 작업이면 False
+    stacked: Mapped[bool] = mapped_column(Boolean, server_default="true")
     undone_at: Mapped[dt.datetime | None] = tstz()
+    created_at: Mapped[dt.datetime] = now()
 
 
 class ChangeLog(Base):
     __tablename__ = "change_logs"
+    __table_args__ = (Index("ix_change_logs_entity_entity_id", "entity", "entity_id"),)
     id: Mapped[int] = pk()
     batch_id: Mapped[int | None] = fk("import_batches.id")
+    op_id: Mapped[int | None] = fk("undo_stacks.id", index=True)
     entity: Mapped[str]
     entity_id: Mapped[int]
     action: Mapped[str]

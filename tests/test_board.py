@@ -179,8 +179,8 @@ def test_swap_rejected(client: TestClient, s: SimpleNamespace, db: Session) -> N
 def test_swap_blocked_by_stronger_change(
     client: TestClient, s: SimpleNamespace, db: Session
 ) -> None:
-    """김선생 단위 교실변경(teacher > group)이 있으면 반 단위 휴강이 먹히지 않는다."""
-    ok(client.post(URL, json=change("room", 1, teacher_id=s.t1.id, room_id=s.room.id)))
+    """전교 단위 교실변경(all > group)이 있으면 반 단위 휴강이 먹히지 않는다."""
+    ok(client.post(URL, json=change("room", 1, room_id=s.room.id)))
     res = swap(client, (s.g1, 1), (s.g1, 5))
     assert res.status_code == 409
     assert "우선순위" in res.json()["detail"]

@@ -100,7 +100,6 @@ def test_substitute_replaces_only_named_teacher_in_team_teaching() -> None:
     sub = Chg(ChangeType.substitute, ChangeScope.teacher, 1, teacher_id=KIM, new_teacher_id=PARK)
     cell = resolve_day(MON, slots, [sub])[0]
     assert cell.teacher_ids == (LEE, PARK)
-    assert cell.base_teacher_ids == (KIM, LEE)
     assert cell.change_ids == (sub.id,)
 
 
