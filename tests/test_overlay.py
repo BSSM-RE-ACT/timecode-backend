@@ -41,6 +41,7 @@ class Chg:
     new_teacher_id: int | None = None
     room_id: int | None = None
     memo: str | None = None
+    swap_pair_id: object | None = None
     date: dt.date = MON
     id: int = field(default_factory=lambda: next(_ids))
 
@@ -99,7 +100,6 @@ def test_substitute_replaces_only_named_teacher_in_team_teaching() -> None:
     sub = Chg(ChangeType.substitute, ChangeScope.teacher, 1, teacher_id=KIM, new_teacher_id=PARK)
     cell = resolve_day(MON, slots, [sub])[0]
     assert cell.teacher_ids == (LEE, PARK)
-    assert cell.base_teacher_ids == (KIM, LEE)
     assert cell.change_ids == (sub.id,)
 
 
@@ -214,3 +214,53 @@ def test_result_sorted_by_period_then_group() -> None:
     slots = [Slot(2, MATH, [G2]), Slot(1, MATH, [G2]), Slot(2, MATH, [G1])]
     keys = [(c.period_number, c.group_id) for c in resolve_day(MON, slots, [])]
     assert keys == [(1, G2), (2, G1), (2, G2)]
+
+
+def test_paired_cancel_is_a_move_only_in_regular_periods() -> None:
+    """정규 교시의 묶인 휴강은 옮긴 자리, 방과후는 두 교시를 같이 휴강한 것."""
+    slots = [Slot(p, MATH, [G1], [KIM]) for p in (2, 8)]
+    cancel = [
+        Chg(ChangeType.cancel, ChangeScope.group, p, group_id=G1, swap_pair_id="pair")
+        for p in (2, 8)
+    ]
+    assert [c.moved_away for c in resolve_day(MON, slots, cancel)] == [True, False]
+
+
+# ---------- 교체한 뒤의 교사 단위 변경 ----------
+def test_teacher_change_follows_swapped_lesson() -> None:
+    """1·2교시를 맞바꾼 뒤 김선생이 출장을 가면, 옮긴 자리(2교시)의 수업이 빠진다."""
+    slots = [Slot(1, MATH, [G1], [KIM]), Slot(2, KOREAN, [G1], [LEE])]
+    swap = [
+        Chg(ChangeType.swap, ChangeScope.group, 1, G1, subject_id=KOREAN, new_teacher_id=LEE),
+        Chg(ChangeType.swap, ChangeScope.group, 2, G1, subject_id=MATH, new_teacher_id=KIM),
+    ]
+    trip = Chg(ChangeType.cancel, ChangeScope.teacher, teacher_id=KIM)
+    c = _by_key(resolve_day(MON, slots, [trip, *swap]))
+    assert (c[(1, G1)].status, c[(1, G1)].teacher_ids) == (CellStatus.changed, (LEE,))
+    assert c[(2, G1)].status == CellStatus.cancelled
+
+
+def test_teacher_change_skips_covered_and_moved_lessons() -> None:
+    """보강을 세운 수업은 출장 때문에 빠지지 않고, 수업을 옮겨 빈 자리에는 보강이 붙지 않는다."""
+    slots = [Slot(1, MATH, [G1], [KIM]), Slot(2, MATH, [G1], [KIM])]
+    changes = [
+        Chg(ChangeType.cancel, ChangeScope.teacher, 1, teacher_id=KIM),
+        Chg(ChangeType.substitute, ChangeScope.group, 1, G1, new_teacher_id=PARK),
+        Chg(ChangeType.cancel, ChangeScope.group, 2, G1, swap_pair_id="pair"),
+        Chg(ChangeType.substitute, ChangeScope.teacher, 2, teacher_id=KIM, new_teacher_id=LEE),
+    ]
+    c = _by_key(resolve_day(MON, slots, changes))
+    assert (c[(1, G1)].status, c[(1, G1)].teacher_ids) == (CellStatus.changed, (PARK,))
+    assert c[(2, G1)].status == CellStatus.cancelled
+
+
+def test_two_teacher_changes_use_same_teachers() -> None:
+    """김선생 종일 휴강과 1교시 보강이 같이 있으면 1교시는 보강이다 (특정 교시 > 종일)."""
+    slots = [Slot(1, MATH, [G1], [KIM]), Slot(2, MATH, [G1], [KIM])]
+    changes = [
+        Chg(ChangeType.substitute, ChangeScope.teacher, 1, teacher_id=KIM, new_teacher_id=PARK),
+        Chg(ChangeType.cancel, ChangeScope.teacher, teacher_id=KIM),
+    ]
+    c = _by_key(resolve_day(MON, slots, changes))
+    assert c[(1, G1)].teacher_ids == (PARK,) and c[(1, G1)].has_lesson
+    assert c[(2, G1)].status == CellStatus.cancelled

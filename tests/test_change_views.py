@@ -2,6 +2,7 @@
 
 import datetime as dt
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,6 +10,7 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_viewer
+from app.core import rate_limit
 from app.main import app
 from app.models.tables import (
     Change,
@@ -238,3 +240,118 @@ def test_memo_hidden_from_anonymous(client: TestClient, slots: SimpleNamespace) 
     assert memos() == ["김선생 출장"] * 3
     app.dependency_overrides.pop(get_viewer)  # 로그아웃
     assert memos() == [None] * 3
+
+
+# ---------- /changes?groups= ----------
+def test_changes_for_groups(client: TestClient, slots: SimpleNamespace, db: Session) -> None:  # noqa: F811
+    """걸리는 변경만: 전교, 그 반, 소속 반, 그 반을 그 시간에 맡은 교사."""
+    major = Group(code="T-A", type=GroupType.major, grade=1, name="T-A")
+    db.add(major)
+    db.flush()
+    db.add(GroupParent(group_id=major.id, parent_group_id=slots.g1.id))
+    db.commit()
+    everyone = post(client, type="cancel", period=7)
+    g1 = post(client, type="cancel", group_id=slots.g1.id)
+    g2 = post(client, type="cancel", group_id=slots.g2.id)
+    t1 = post(client, type="cancel", period=None, teacher_id=slots.t1.id)
+    t2 = post(client, type="cancel", period=1, teacher_id=slots.t2.id)
+    post(client, type="cancel", period=2, teacher_id=slots.t2.id)  # 2교시에는 수업이 없다
+    tuesday = {**change("cancel", None, teacher_id=slots.t1.id), "date": "2099-03-10"}
+    assert client.post(URL, json=tuesday).status_code == 201
+
+    def ids(groups: str) -> set[int]:
+        res = client.get(URL, params={"date_from": str(MON), "groups": groups})
+        assert res.status_code == 200, res.text
+        return {c["id"] for c in res.json()}
+
+    assert ids(f"{slots.g1.id}") == {everyone, g1, t1}
+    assert ids(f"{slots.g2.id}") == {everyone, g2, t2}
+    assert ids(f"{major.id}") == {everyone, g1}
+    # 2반 5교시를 이선생 대신 김선생이 맡게 되면, 김선생의 변경은 2반에도 걸린다
+    sub = {"subject_id": slots.math.id, "new_teacher_id": slots.t1.id}
+    moved = post(client, type="substitute", period=5, group_id=slots.g2.id, **sub)
+    assert ids(f"{slots.g2.id}") == {everyone, g2, t2, t1, moved}
+    assert client.delete(f"{URL}/{moved}").status_code == 204
+    assert ids(f"{slots.g1.id},{slots.g2.id}") == {everyone, g1, g2, t1, t2}
+    for bad in ("", "a", "1,", "1;2", ",".join(["1"] * 51)):
+        assert client.get(URL, params={"groups": bad}).status_code == 422
+
+
+# ---------- /timetable/compare/pair ----------
+@pytest.fixture
+def no_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(rate_limit.redis_client, "eval", lambda *_: (1, 60_000))
+
+
+def pair(client: TestClient, **params: object) -> dict[str, Any]:
+    res = client.get(f"{COMPARE}/pair", params=params)  # type: ignore[arg-type]
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def places(body: dict[str, Any]) -> list[tuple[int, int]]:
+    return [(d["weekday"], d["period_number"]) for d in body["different"]]
+
+
+def test_pair_two_groups(client: TestClient, slots: SimpleNamespace, db: Session) -> None:  # noqa: F811
+    add_slot(db, slots, 3, [slots.g1], [slots.t1])
+    add_slot(db, slots, 3, [slots.g2], [slots.t1], room=slots.room)  # 교실만 다르다
+    body = pair(client, target="groups", left_id=slots.g1.id, right_id=slots.g2.id, left_week=MON)
+    assert body["left"]["start_date"] == body["right"]["start_date"] == str(MON)
+    assert [c["period_number"] for c in body["left"]["days"][0]["cells"]] == [1, 2, 3]
+    assert [c["period_number"] for c in body["right"]["days"][0]["cells"]] == [1, 3]
+    assert places(body) == [(1, 1), (1, 2)]
+
+
+def test_pair_two_weeks(client: TestClient, slots: SimpleNamespace) -> None:  # noqa: F811
+    post(client, type="cancel", group_id=slots.g1.id)
+    post(client, type="room", period=2, group_id=slots.g1.id, room_id=slots.room.id)
+    week = {"left_week": MON, "right_week": MON + dt.timedelta(days=7)}
+    body = pair(client, target="groups", left_id=slots.g1.id, **week)
+    assert body["right"]["start_date"] == "2099-03-16"
+    assert places(body) == [(1, 1), (1, 2)]
+    assert places(pair(client, target="groups", left_id=slots.g2.id, **week)) == []
+
+
+def test_pair_two_teachers(client: TestClient, slots: SimpleNamespace) -> None:  # noqa: F811
+    ids = {"left_id": slots.t1.id, "right_id": slots.t2.id}
+    assert places(pair(client, target="teachers", left_week=MON, **ids)) == [(1, 1), (1, 2)]
+
+
+@pytest.mark.usefixtures("no_limit")
+def test_pair_anonymous(client: TestClient, slots: SimpleNamespace) -> None:  # noqa: F811
+    app.dependency_overrides.pop(get_viewer)
+    params = {"target": "groups", "left_id": slots.g1.id, "left_week": MON}
+    body = pair(client, right_id=slots.g2.id, **params)
+    names = [t["name"] for t in body["left"]["days"][0]["cells"][0]["teachers"]]
+    assert names == ["김○생"]
+    for bad, status in (
+        ({}, 422),  # 같은 것끼리
+        ({"right_id": 999_999_999}, 404),
+        ({"right_week": "2099-03-10"}, 422),
+    ):
+        res = client.get(f"{COMPARE}/pair", params={**params, **bad})  # type: ignore[arg-type]
+        assert res.status_code == status
+
+
+# ---------- 시간표 조회의 휴강 칸 ----------
+def test_read_shows_cancelled_but_not_moved(client: TestClient, slots: SimpleNamespace) -> None:  # noqa: F811
+    """휴강은 칸으로 내려주고, 빈 칸으로 옮겨서 비게 된 자리는 내려주지 않는다."""
+    post(client, type="cancel", group_id=slots.g1.id)
+    cell = {"date": str(MON), "group_id": slots.g1.id}
+    res = client.post(
+        f"{URL}/swap",
+        json={"source": {**cell, "period_number": 2}, "target": {**cell, "period_number": 4}},
+    )
+    assert res.status_code == 201, res.text
+
+    def cells(path: str) -> list[tuple[int, str]]:
+        days = client.get(f"/api/timetable/{path}", params={"date": str(MON)}).json()["days"]
+        return [(c["period_number"], c["status"]) for c in days[0]["cells"]]
+
+    expected = [(1, "cancelled"), (4, "changed")]
+    assert cells(f"groups/{slots.g1.id}") == expected
+    assert cells(f"teachers/{slots.t1.id}") == expected
+    # 옮긴 뒤 그날 전체가 휴강이어도 옮기기 전 자리는 나오지 않는다
+    post(client, type="cancel", period=None)
+    assert cells(f"groups/{slots.g1.id}") == [(1, "cancelled"), (4, "cancelled")]

@@ -87,6 +87,10 @@ class SampleChange:
     memo: str | None = None
     pair: int | None = None  # 교체 2건 묶음 번호
 
+    @property
+    def swap_pair_id(self) -> int | None:
+        return self.pair
+
 
 @dataclass
 class SampleData:

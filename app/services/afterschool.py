@@ -45,7 +45,15 @@ from app.schemas.change import (
 from app.schemas.common import AnyPeriodNumber
 from app.schemas.timetable import NamedItem
 from app.services import base_slot, change
-from app.services.common import ConflictError, InvalidError, NotFoundError, flush, write_log
+from app.services.common import (
+    ConflictError,
+    InvalidError,
+    NotFoundError,
+    begin_op,
+    flush,
+    write_log,
+)
+from app.services.guard import lock_base
 
 _LOCK_CLASS = 8  # advisory lock 구분 번호 (학기별 강좌 편성)
 WEEKDAYS = "월화수목금"
@@ -285,12 +293,14 @@ def _write_slots(
         base_slot.remove_slot(db, slot, user_id)
 
 
-def _begin(db: Session, term_id: int) -> tuple[Term, dict[int, list[BaseSlotRead]]]:
+def _begin(db: Session, term_id: int, user_id: int) -> tuple[Term, dict[int, list[BaseSlotRead]]]:
     """같은 학기의 편성을 한 줄로 세우고 현재 상태를 읽는다."""
+    lock_base(db)
     db.execute(select(func.pg_advisory_xact_lock(_LOCK_CLASS, term_id)))
     term = db.get(Term, term_id)
     if term is None:
         raise NotFoundError("학기를 찾을 수 없습니다")
+    begin_op(db, user_id)
     return term, _slots(db, term_id)
 
 
@@ -312,7 +322,7 @@ def _finish(db: Session, group: Group, term_id: int) -> CourseRead:
 
 
 def create_course(db: Session, data: CourseWrite, user_id: int) -> CourseRead:
-    term, slots = _begin(db, data.term_id)
+    term, slots = _begin(db, data.term_id, user_id)
     group = db.scalar(select(Group).where(Group.code == data.name))
     if group is not None and (group.type != GroupType.afterschool or group.id in slots):
         raise ConflictError("이미 쓰고 있는 이름입니다")
@@ -325,7 +335,7 @@ def create_course(db: Session, data: CourseWrite, user_id: int) -> CourseRead:
 
 
 def update_course(db: Session, course_id: int, data: CourseUpdate, user_id: int) -> CourseRead:
-    term, slots = _begin(db, data.term_id)
+    term, slots = _begin(db, data.term_id, user_id)
     group = _get(db, course_id, slots, data.revision)
     _check_sessions(db, term, data.sessions)
     current = slots.pop(course_id)
@@ -356,7 +366,7 @@ def _save_group(db: Session, group: Group, data: CourseWrite, user_id: int) -> N
 
 def delete_course(db: Session, course_id: int, term_id: int, revision: str, user_id: int) -> None:
     """그 학기의 시간과 변경을 지운다. 다른 학기에도 쓰지 않으면 강좌(그룹)까지 지운다."""
-    term, slots = _begin(db, term_id)
+    term, slots = _begin(db, term_id, user_id)
     group = _get(db, course_id, slots, revision)
     for item in db.scalars(
         select(Change).where(

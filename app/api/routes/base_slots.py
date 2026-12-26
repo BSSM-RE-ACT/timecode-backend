@@ -1,10 +1,17 @@
+from typing import Annotated, Any
+
 from fastapi import APIRouter, Query, status
 
 from app.api.deps import DbDep, EditorDep
 from app.schemas.base_slot import BaseSlotCreate, BaseSlotRead, BaseSlotUpdate
+from app.schemas.common import Version
+from app.schemas.issue import ConflictResponse
 from app.services import base_slot as service
 
 router = APIRouter(prefix="/base-slots", tags=["base-slots"])
+CONFLICT: dict[int | str, dict[str, Any]] = {
+    409: {"model": ConflictResponse, "description": "시간표 충돌 또는 동시 수정"}
+}
 
 
 @router.get("", response_model=list[BaseSlotRead])
@@ -26,19 +33,24 @@ def get_base_slot(slot_id: int, db: DbDep) -> BaseSlotRead:
     return service.get_slot(db, slot_id)
 
 
-@router.post("", response_model=BaseSlotRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "", response_model=BaseSlotRead, status_code=status.HTTP_201_CREATED, responses=CONFLICT
+)
 def create_base_slot(data: BaseSlotCreate, db: DbDep, user: EditorDep) -> BaseSlotRead:
     return service.create_slot(db, data, user.id)
 
 
-@router.patch("/{slot_id}", response_model=BaseSlotRead)
+@router.patch("/{slot_id}", response_model=BaseSlotRead, responses=CONFLICT)
 def update_base_slot(
     slot_id: int, data: BaseSlotUpdate, db: DbDep, user: EditorDep
 ) -> BaseSlotRead:
-    """version이 현재 값과 다르면 409."""
+    """version이 현재 값과 다르거나 앞으로의 시간표가 겹치면 409."""
     return service.update_slot(db, slot_id, data, user.id)
 
 
-@router.delete("/{slot_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_base_slot(slot_id: int, db: DbDep, user: EditorDep) -> None:
-    service.delete_slot(db, slot_id, user.id)
+@router.delete("/{slot_id}", status_code=status.HTTP_204_NO_CONTENT, responses=CONFLICT)
+def delete_base_slot(
+    slot_id: int, db: DbDep, user: EditorDep, version: Annotated[Version | None, Query()] = None
+) -> None:
+    """보낸 version이 현재 값과 다르면 409."""
+    service.delete_slot(db, slot_id, user.id, version)
