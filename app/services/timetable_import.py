@@ -100,7 +100,7 @@ def insert_slot(
         "subject_id": slot.subject_id,
         "room_id": None if slot.use_home_room else slot.room_id,
         "effective_from": slot.effective_from,
-        "effective_to": None,
+        "effective_to": slot.effective_to,
     }
     statement = insert(tables.base_slot).values(**values).returning(tables.base_slot.c.id)
     slot_id = connection.execute(statement).scalar_one()
@@ -114,6 +114,7 @@ def insert_slot(
     snapshot = {
         **values,
         "effective_from": slot.effective_from.isoformat(),
+        "effective_to": slot.effective_to.isoformat() if slot.effective_to else None,
         "group_ids": [slot.group_id],
         "teacher_ids": list(slot.teacher_ids),
     }
@@ -148,6 +149,8 @@ def replace_class_schedule(connection, tables, slot, *, batch_id, user_id, sourc
                 group.c.group_id == slot.group_id,
                 base.c.term_id == slot.term_id,
                 base.c.effective_to.is_(None) | (base.c.effective_to >= slot.effective_from),
+                # 끝이 정해진 강좌는 그 기간과 겹치는 것만 바꾼다
+                *([base.c.effective_from <= slot.effective_to] if slot.effective_to else []),
             )
         )
         .mappings()

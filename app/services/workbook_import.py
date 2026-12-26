@@ -5,6 +5,7 @@ from collections import defaultdict
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
+from functools import partial
 from hashlib import sha256
 from io import BytesIO
 from typing import BinaryIO
@@ -14,6 +15,7 @@ from zipfile import BadZipFile
 from sqlalchemy import Table, delete, insert, select, text, update
 from sqlalchemy.orm import Session
 
+from app.core.periods import AFTERSCHOOL_BLOCKS, AFTERSCHOOL_PERIODS, LAST_PERIOD
 from app.models.tables import (
     ApiToken,
     BaseSlot,
@@ -43,6 +45,7 @@ from app.services.timetable_import import (
     replace_class_schedule,
 )
 from app.services.timetable_xlsx import (
+    DAYS,
     MAX_FILE_BYTES,
     SHEET,
     ClassGroup,
@@ -66,6 +69,20 @@ HEADERS = {
     "교사": ("이름", "이메일", "구분", "담당과목"),
     "그룹": ("그룹코드", "유형", "학년", "이름", "홈교실", "소속반"),
 }
+AFTERSCHOOL_SHEET = "방과후"
+AFTERSCHOOL_HEADERS = (
+    "학기코드",
+    "시작일",
+    "종료일",
+    "강좌명",
+    "대상학년",
+    "요일",
+    "시간",
+    "교사",
+    "교실",
+)
+BLOCK_NAMES = {f"방과후{n}": n for n in AFTERSCHOOL_BLOCKS}
+GRADES = {"1": 1, "2": 2, "3": 3, "전체": None, "": None}
 TABLES = ImportTables(
     *(
         model.__table__
@@ -93,6 +110,7 @@ class ImportPlan:
         self.issues: list[Issue] = []
         self.writes: list[ReferenceWrite] = []
         self.slots: tuple[Slot, ...] = ()
+        self.courses: list[Slot] = []  # 방과후. 한 행이 두 교시라 2건씩 들어간다
         self.row_counts: dict[str, int] = {}
         self.parents: dict[int, set[int]] = defaultdict(set)
         self.parent_updates: dict[int, set[int]] = {}
@@ -118,6 +136,10 @@ def read_table(db, model, key_columns):
     }
 
 
+def add_issue(plan, sheet, col, code, message, *, row):
+    plan.issues.append(Issue(row, f"{col}{row}", code, message, sheet))
+
+
 def sheet_rows(content, sheet, header, plan):
     try:
         rows, epoch = worksheet_rows(content, sheet, optional=True)
@@ -135,7 +157,7 @@ def sheet_rows(content, sheet, header, plan):
         return
     if not rows:
         return
-    columns = "ABCDEFG"[: len(header)]
+    columns = "ABCDEFGHI"[: len(header)]
     headings = rows.pop(1, {})
     valid_header = True
     for col, expected in zip(columns, header, strict=True):
@@ -149,10 +171,7 @@ def sheet_rows(content, sheet, header, plan):
     if rows:
         plan.row_counts[sheet] = len(rows)
     for number, cells in sorted(rows.items()):
-
-        def issue(col, code, message, *, row=number):
-            plan.issues.append(Issue(row, f"{col}{row}", code, message, sheet))
-
+        issue = partial(add_issue, plan, sheet, row=number)
         invalid = [
             col
             for col, (kind, _) in cells.items()
@@ -230,8 +249,10 @@ def stage_references(db, content, plan, max_period, term_code, *, source=WriteSo
                     if name not in ("기본", "단축", "시험"):
                         issue("A", "period_set", "기본·단축·시험 중 하나를 입력하세요.")
                         continue
-                    if not number.isdecimal() or not 1 <= int(number) <= min(7, max_period):
-                        issue("B", "period", "허용된 정규 교시 번호가 필요합니다.")
+                    if not number.isdecimal() or not (
+                        1 <= int(number) <= max_period or int(number) in AFTERSCHOOL_PERIODS
+                    ):
+                        issue("B", "period", f"1~{LAST_PERIOD} 중 교시 번호가 필요합니다.")
                         continue
                     times = []
                     for col in ("C", "D"):
@@ -310,6 +331,9 @@ def stage_references(db, content, plan, max_period, term_code, *, source=WriteSo
                     if kind not in GROUP_TYPES:
                         issue("B", "group_type", "반·전공·선택 중 하나를 입력하세요.")
                         continue
+                    if groups.get((code,), {}).get("type") == GroupType.afterschool:
+                        issue("A", "afterschool", "방과후 강좌로 쓰고 있는 이름입니다.")
+                        continue
                     if grade not in ("1", "2", "3"):
                         issue("C", "grade", "학년은 1~3이어야 합니다.")
                         continue
@@ -360,7 +384,7 @@ def stage_references(db, content, plan, max_period, term_code, *, source=WriteSo
     for teacher in teachers.values():
         key = f"T{teacher['id']}" if source == WriteSource.mcp else teacher["name"]
         teacher_ids[key].append(teacher["id"])
-    return References(
+    references = References(
         terms={
             code: TermReference(
                 t["id"],
@@ -380,6 +404,156 @@ def stage_references(db, content, plan, max_period, term_code, *, source=WriteSo
         ambiguous_teachers=frozenset(name for name, ids in teacher_ids.items() if len(ids) > 1),
         rooms={name: value["id"] for (name,), value in rooms.items()},
     )
+    stage_courses(content, plan, references, subjects, groups)
+    return references
+
+
+def stage_courses(content, plan, references, subjects, groups):
+    """방과후 시트. 강좌명으로 과목과 그룹을 함께 등록하고 한 행을 두 교시로 펼친다."""
+    spans, grades, occupied = {}, {}, defaultdict(list)
+    for cells, epoch, issue in sheet_rows(content, AFTERSCHOOL_SHEET, AFTERSCHOOL_HEADERS, plan):
+        term_code, _, _, name, grade, day, time_name, teachers, room = (
+            value for _, value in cells.values()
+        )
+        before = len(plan.issues)
+        term = references.terms.get(term_code)
+        if term is None:
+            issue("A", "term", "등록된 학기코드가 필요합니다.")
+        dates = []
+        for col in ("B", "C"):
+            kind, value = cells[col]
+            try:
+                dates.append(parse_date(value, kind, epoch))
+            except (ValueError, OverflowError):
+                issue(col, "date", "YYYY-MM-DD 날짜가 필요합니다.")
+                continue
+            if term and not term.start <= dates[-1] <= term.end:
+                issue(col, "term_date", "강좌 기간은 학기 안에 있어야 합니다.")
+        if len(dates) == 2 and dates[0] > dates[1]:
+            issue("C", "date_range", "종료일은 시작일 이후여야 합니다.")
+        if not name or len(name) > 60:
+            issue("D", "course", "강좌명을 60자 안으로 입력하세요.")
+        elif groups.get((name,), {}).get("type", GroupType.afterschool) != GroupType.afterschool:
+            issue("D", "course", "반이나 분반 코드로 쓰고 있는 이름입니다.")
+        if grade not in GRADES:
+            issue("E", "grade", "1, 2, 3 또는 전체를 입력하세요.")
+        if day not in DAYS:
+            issue("F", "weekday", "요일은 월~금만 허용합니다.")
+        block = BLOCK_NAMES.get(time_name)
+        if block is None:
+            issue("G", "block", "방과후1 또는 방과후2를 입력하세요.")
+        elif term and not term.periods.issuperset(AFTERSCHOOL_BLOCKS[block]):
+            issue("G", "term_period", f"학기 기본 교시표에 {time_name} 시각이 없습니다.")
+        names = [t.strip() for t in teachers.split(",")] if teachers else []
+        if references.ambiguous_teachers.intersection(names):
+            issue("H", "ambiguous_teacher", "동명이인이 있어 담당 교사를 구분할 수 없습니다.")
+        elif any(t not in references.teachers for t in names):
+            issue("H", "teacher", "등록된 교사 이름을 입력하세요.")
+        elif len(names) != len(set(names)):
+            issue("H", "duplicate_teacher", "한 칸에 동일한 교사를 중복 지정할 수 없습니다.")
+        if room and room not in references.rooms:
+            issue("I", "room", "등록된 교실을 입력하세요.")
+        if len(plan.issues) > before:
+            continue
+
+        start, end = dates
+        if spans.setdefault((term.id, name), (start, end)) != (start, end):
+            issue("B", "multiple_dates", "한 강좌의 기간은 모든 행이 같아야 합니다.")
+        if grades.setdefault(name, GRADES[grade]) != GRADES[grade]:
+            issue("E", "grade", "한 강좌의 대상학년은 모든 행이 같아야 합니다.")
+        teacher_ids = tuple(references.teachers[t] for t in names)
+        room_id = references.rooms.get(room)
+        for col, resource in (
+            ("D", name),
+            *(("H", t) for t in teacher_ids),
+            *([("I", room_id)] if room_id is not None else []),
+        ):
+            taken = occupied[term.id, day, block, col, resource]
+            clash = next((row for row, a, b in taken if a <= end and start <= b), None)
+            if clash is not None:
+                issue(col, "overlap", f"{clash}행 강좌와 겹칩니다.")
+            taken.append((issue.keywords["row"], start, end))
+        if len(plan.issues) > before:
+            continue
+
+        subject_id = plan.upsert(Subject.__table__, subjects, (name,), name=name)
+        group_id = plan.upsert(
+            Group.__table__,
+            groups,
+            (name,),
+            code=name,
+            type=GroupType.afterschool,
+            grade=GRADES[grade],
+            name=name,
+            home_room_id=None,
+        )
+        plan.courses += [
+            Slot(
+                issue.keywords["row"],
+                term.id,
+                start,
+                DAYS[day],
+                period,
+                group_id,
+                subject_id,
+                teacher_ids,
+                room_id,
+                effective_to=end,
+            )
+            for period in AFTERSCHOOL_BLOCKS[block]
+        ]
+
+
+def check_existing_courses(db: Session, plan: ImportPlan) -> None:
+    """이번에 바뀌지 않고 남는 강좌와 교사·교실이 겹치는지."""
+    replaced = {(s.term_id, s.group_id): (s.effective_from, s.effective_to) for s in plan.courses}
+    if not replaced:
+        return
+    teachers = defaultdict(set)
+    old_slots = db.scalars(
+        select(BaseSlot).where(
+            BaseSlot.term_id.in_({term for term, _ in replaced}),
+            BaseSlot.period_number.in_(AFTERSCHOOL_PERIODS),
+        )
+    ).all()
+    ids = [old.id for old in old_slots]
+    groups = dict(
+        db.execute(
+            select(SlotGroup.slot_id, SlotGroup.group_id).where(SlotGroup.slot_id.in_(ids))
+        ).all()
+    )
+    for slot_id, teacher_id in db.execute(
+        select(SlotTeacher.slot_id, SlotTeacher.teacher_id).where(SlotTeacher.slot_id.in_(ids))
+    ):
+        teachers[slot_id].add(teacher_id)
+    by_cell = defaultdict(list)
+    for old in old_slots:
+        by_cell[old.term_id, old.weekday, old.period_number].append(old)
+
+    seen = set()
+    for slot in plan.courses:
+        for old in by_cell[slot.term_id, slot.weekday, slot.period_number]:
+            start, end = old.effective_from, old.effective_to
+            span = replaced.get((slot.term_id, groups[old.id]))
+            if span and start <= span[1] and (end is None or span[0] <= end):
+                # 새 기간과 겹치는 옛 시간은 새 시작일 전날까지만 남는다
+                end = span[0] - timedelta(days=1)
+            if start > slot.effective_to or (end is not None and end < slot.effective_from):
+                continue
+            hits = [("H", bool(teachers[old.id].intersection(slot.teacher_ids)))]
+            hits.append(("I", slot.room_id is not None and slot.room_id == old.room_id))
+            for column, hit in hits:
+                if hit and (slot.row, column) not in seen:
+                    seen.add((slot.row, column))
+                    plan.issues.append(
+                        Issue(
+                            slot.row,
+                            f"{column}{slot.row}",
+                            "existing_overlap",
+                            "교체 후에도 기존 강좌와 겹칩니다.",
+                            AFTERSCHOOL_SHEET,
+                        )
+                    )
 
 
 def check_existing(db: Session, plan: ImportPlan) -> None:
@@ -600,6 +774,7 @@ def plan_upload(
         plan.issues.extend(validation.errors)
         plan.slots = validation.slots
         check_existing(db, plan)
+    check_existing_courses(db, plan)
     if not plan.issues:
         check_group_changes(db, plan)
     if not plan.issues and not plan.row_counts:
@@ -685,7 +860,7 @@ def apply_plan(db: Session, plan: ImportPlan, batch: ImportBatch) -> None:
             room_id=resolve(slot.room_id),
             subject_id=resolve(slot.subject_id),
         )
-        for slot in plan.slots
+        for slot in (*plan.slots, *plan.courses)
     ]
     for slot in {(s.term_id, s.group_id): s for s in slots}.values():
         replace_class_schedule(

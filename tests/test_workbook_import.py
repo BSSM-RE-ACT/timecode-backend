@@ -34,7 +34,7 @@ from app.models.tables import (
 )
 from app.services import workbook_import
 from app.services.timetable_xlsx import HEADERS as SLOT_HEADERS
-from app.services.workbook_import import HEADERS
+from app.services.workbook_import import AFTERSCHOOL_HEADERS, AFTERSCHOOL_SHEET, HEADERS
 
 
 def workbook(period="1", starts="2027-03-02", *, reference_sheets=None):
@@ -58,7 +58,7 @@ def workbook(period="1", starts="2027-03-02", *, reference_sheets=None):
                 f'<Relationship Id="r{index}" Type="local/worksheet" Target="s{index}.xml"/>'
             )
             rows_xml = []
-            headers = HEADERS.get(name, SLOT_HEADERS)
+            headers = {**HEADERS, AFTERSCHOOL_SHEET: AFTERSCHOOL_HEADERS}.get(name, SLOT_HEADERS)
             for number, row in enumerate([headers, *rows], 1):
                 cells = "".join(
                     f'<c r="{chr(65 + col)}{number}" t="inlineStr">'
