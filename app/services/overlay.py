@@ -171,8 +171,9 @@ def _apply(cell: Cell, change: ChangeLike) -> Cell:
     upd: dict[str, object] = {
         "change_ids": (*cell.change_ids, change.id),
         "memo": change.memo or cell.memo,
+        # 방과후(8교시부터) 휴강도 2건이 묶이므로 정규 교시만 본다
         "moved_away": change.type == ChangeType.cancel
-        and (cell.moved_away or change.swap_pair_id is not None),
+        and (cell.moved_away or (change.swap_pair_id is not None and cell.period_number <= 7)),
     }
     match change.type:
         case ChangeType.cancel:
