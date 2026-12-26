@@ -71,7 +71,12 @@ def saved(db: Session) -> list[tuple]:
         )
         .join(SlotGroup, SlotGroup.group_id == Group.id)
         .join(BaseSlot, BaseSlot.id == SlotGroup.slot_id)
-        .order_by(BaseSlot.effective_from, Group.name, BaseSlot.weekday, BaseSlot.period_number)
+        .order_by(
+            BaseSlot.effective_from,
+            Group.name.collate("C"),
+            BaseSlot.weekday,
+            BaseSlot.period_number,
+        )
     )
     return [(n, w, p, str(a), str(b)) for n, w, p, a, b in db.execute(q)]
 
