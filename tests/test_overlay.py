@@ -41,6 +41,7 @@ class Chg:
     new_teacher_id: int | None = None
     room_id: int | None = None
     memo: str | None = None
+    swap_pair_id: object | None = None
     date: dt.date = MON
     id: int = field(default_factory=lambda: next(_ids))
 
@@ -214,3 +215,13 @@ def test_result_sorted_by_period_then_group() -> None:
     slots = [Slot(2, MATH, [G2]), Slot(1, MATH, [G2]), Slot(2, MATH, [G1])]
     keys = [(c.period_number, c.group_id) for c in resolve_day(MON, slots, [])]
     assert keys == [(1, G2), (2, G1), (2, G2)]
+
+
+def test_paired_cancel_is_a_move_only_in_regular_periods() -> None:
+    """정규 교시의 묶인 휴강은 옮긴 자리, 방과후는 두 교시를 같이 휴강한 것."""
+    slots = [Slot(p, MATH, [G1], [KIM]) for p in (2, 8)]
+    cancel = [
+        Chg(ChangeType.cancel, ChangeScope.group, p, group_id=G1, swap_pair_id="pair")
+        for p in (2, 8)
+    ]
+    assert [c.moved_away for c in resolve_day(MON, slots, cancel)] == [True, False]
