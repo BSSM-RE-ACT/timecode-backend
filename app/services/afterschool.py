@@ -138,7 +138,10 @@ def _read(
 
 
 def _groups(db: Session, ids: Iterable[int]) -> Sequence[Group]:
-    return db.scalars(select(Group).where(Group.id.in_(ids)).order_by(Group.name)).all()
+    # 배포용 Postgres의 기본 정렬(en_US)은 한글이 가나다순이 아니다
+    return db.scalars(
+        select(Group).where(Group.id.in_(ids)).order_by(Group.name.collate("C"))
+    ).all()
 
 
 def list_courses(
