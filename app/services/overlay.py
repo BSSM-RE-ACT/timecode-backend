@@ -64,6 +64,8 @@ class ChangeLike(Protocol):
     def room_id(self) -> int | None: ...
     @property
     def memo(self) -> str | None: ...
+    @property
+    def swap_pair_id(self) -> object | None: ...
 
 
 class CellStatus(enum.StrEnum):
@@ -87,6 +89,7 @@ class Cell:
     base_teacher_ids: tuple[int, ...] = ()  # scope=teacher 매칭용 (원래 담당)
     change_ids: tuple[int, ...] = ()  # 적용된 변경, 적용 순서대로
     memo: str | None = None
+    moved_away: bool = False  # 수업을 빈 칸으로 옮겨서 비게 된 자리 (휴강이 아님)
 
     @property
     def has_lesson(self) -> bool:
@@ -168,6 +171,8 @@ def _apply(cell: Cell, change: ChangeLike) -> Cell:
     upd: dict[str, object] = {
         "change_ids": (*cell.change_ids, change.id),
         "memo": change.memo or cell.memo,
+        "moved_away": change.type == ChangeType.cancel
+        and (cell.moved_away or change.swap_pair_id is not None),
     }
     match change.type:
         case ChangeType.cancel:

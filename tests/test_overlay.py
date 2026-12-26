@@ -41,6 +41,7 @@ class Chg:
     new_teacher_id: int | None = None
     room_id: int | None = None
     memo: str | None = None
+    swap_pair_id: object | None = None
     date: dt.date = MON
     id: int = field(default_factory=lambda: next(_ids))
 
