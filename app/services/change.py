@@ -39,6 +39,7 @@ from app.services.common import (
     ServiceError,
     begin_op,
     flush,
+    rollback,
     write_log,
 )
 from app.services.guard import compare, lock_days, reject, split, take
@@ -228,7 +229,7 @@ def create_changes(
         try:
             verify()
         except ServiceError:
-            db.rollback()
+            rollback(db)
             raise
     reads = [ChangeRead.model_validate(c) for c in changes]
     begin_op(db, user_id)
@@ -249,7 +250,7 @@ def validate_changes(
 ) -> ChangeValidation:
     """등록했을 때의 충돌·경고만 알려주고 저장하지 않는다."""
     _, conflicts, warnings = _add(db, items, user_id, afterschool=afterschool)
-    db.rollback()
+    rollback(db)
     # 저장하지 않은 변경의 id는 의미가 없으니 뺀다
     unsaved = [i.model_copy(update={"change_ids": []}) for i in conflicts + warnings]
     n = len(conflicts)

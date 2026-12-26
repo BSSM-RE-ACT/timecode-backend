@@ -52,9 +52,13 @@ def flush(db: Session, *, commit: bool = False) -> None:
             db.info.pop(_OP, None)
 
 
-def integrity_error(db: Session, e: IntegrityError) -> ServiceError:
+def rollback(db: Session) -> None:
     db.rollback()
     db.info.pop(_OP, None)
+
+
+def integrity_error(db: Session, e: IntegrityError) -> ServiceError:
+    rollback(db)
     code = getattr(e.orig, "sqlstate", None)
     err, msg = _PG_ERRORS.get(code or "", (ConflictError, "데이터 제약 조건 위반"))
     return err(msg)

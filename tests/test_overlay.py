@@ -224,3 +224,43 @@ def test_paired_cancel_is_a_move_only_in_regular_periods() -> None:
         for p in (2, 8)
     ]
     assert [c.moved_away for c in resolve_day(MON, slots, cancel)] == [True, False]
+
+
+# ---------- 교체한 뒤의 교사 단위 변경 ----------
+def test_teacher_change_follows_swapped_lesson() -> None:
+    """1·2교시를 맞바꾼 뒤 김선생이 출장을 가면, 옮긴 자리(2교시)의 수업이 빠진다."""
+    slots = [Slot(1, MATH, [G1], [KIM]), Slot(2, KOREAN, [G1], [LEE])]
+    swap = [
+        Chg(ChangeType.swap, ChangeScope.group, 1, G1, subject_id=KOREAN, new_teacher_id=LEE),
+        Chg(ChangeType.swap, ChangeScope.group, 2, G1, subject_id=MATH, new_teacher_id=KIM),
+    ]
+    trip = Chg(ChangeType.cancel, ChangeScope.teacher, teacher_id=KIM)
+    c = _by_key(resolve_day(MON, slots, [trip, *swap]))
+    assert (c[(1, G1)].status, c[(1, G1)].teacher_ids) == (CellStatus.changed, (LEE,))
+    assert c[(2, G1)].status == CellStatus.cancelled
+
+
+def test_teacher_change_skips_covered_and_moved_lessons() -> None:
+    """보강을 세운 수업은 출장 때문에 빠지지 않고, 수업을 옮겨 빈 자리에는 보강이 붙지 않는다."""
+    slots = [Slot(1, MATH, [G1], [KIM]), Slot(2, MATH, [G1], [KIM])]
+    changes = [
+        Chg(ChangeType.cancel, ChangeScope.teacher, 1, teacher_id=KIM),
+        Chg(ChangeType.substitute, ChangeScope.group, 1, G1, new_teacher_id=PARK),
+        Chg(ChangeType.cancel, ChangeScope.group, 2, G1, swap_pair_id="pair"),
+        Chg(ChangeType.substitute, ChangeScope.teacher, 2, teacher_id=KIM, new_teacher_id=LEE),
+    ]
+    c = _by_key(resolve_day(MON, slots, changes))
+    assert (c[(1, G1)].status, c[(1, G1)].teacher_ids) == (CellStatus.changed, (PARK,))
+    assert c[(2, G1)].status == CellStatus.cancelled
+
+
+def test_two_teacher_changes_use_same_teachers() -> None:
+    """김선생 종일 휴강과 1교시 보강이 같이 있으면 1교시는 보강이다 (특정 교시 > 종일)."""
+    slots = [Slot(1, MATH, [G1], [KIM]), Slot(2, MATH, [G1], [KIM])]
+    changes = [
+        Chg(ChangeType.substitute, ChangeScope.teacher, 1, teacher_id=KIM, new_teacher_id=PARK),
+        Chg(ChangeType.cancel, ChangeScope.teacher, teacher_id=KIM),
+    ]
+    c = _by_key(resolve_day(MON, slots, changes))
+    assert c[(1, G1)].teacher_ids == (PARK,) and c[(1, G1)].has_lesson
+    assert c[(2, G1)].status == CellStatus.cancelled

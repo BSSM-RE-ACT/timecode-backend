@@ -12,6 +12,7 @@ from app.api.routes import (
     compare,
     free,
     health,
+    history,
     imports,
     ops,
     subscriptions,
@@ -39,6 +40,7 @@ api_router.include_router(timetable.router)
 api_router.include_router(targets.router)
 api_router.include_router(ask.router)
 api_router.include_router(imports.router)
+api_router.include_router(history.router, dependencies=writes)
 api_router.include_router(ops.router)
 api_router.include_router(ops.public)
 api_router.include_router(subscriptions.router, dependencies=writes)

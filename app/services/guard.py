@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.models.tables import Term
 from app.schemas.base_slot import BaseSlotCreate
 from app.schemas.issue import IssueCode, IssueRead, Severity
-from app.services.common import ConflictError
+from app.services.common import ConflictError, rollback
 from app.services.conflict import Issue, find_issues, find_lock, lock_issue, new_issues, with_names
 from app.services.overlay import Cell
 from app.services.schedule import Schedule, load_schedule
@@ -104,7 +104,7 @@ def split(db: Session, issues: list[Issue]) -> tuple[list[IssueRead], list[Issue
 def reject(db: Session, conflicts: list[IssueRead]) -> None:
     if not conflicts:
         return
-    db.rollback()
+    rollback(db)
     more = f" 외 {len(conflicts) - 1}건" if len(conflicts) > 1 else ""
     raise ConflictError(
         f"시간표가 충돌합니다. {conflicts[0].message}{more}",
