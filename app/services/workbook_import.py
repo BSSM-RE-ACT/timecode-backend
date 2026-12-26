@@ -107,6 +107,8 @@ class ImportPlan:
             after = {**before, **values}
         existing[key] = after
         if after != before:
+            if "version" in after:
+                after["version"] += 1
             self.writes.append(ReferenceWrite(table, before, after))
         return after["id"]
 

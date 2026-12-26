@@ -32,7 +32,7 @@ curl https://timecode.bssm.dev/api/health/deep
 
 - 서버가 통째로 망가졌으면 새 서버에 최초 설정을 하고, 외부 저장소에서 받은 덤프로 위 과정을 한다.
 - 잘못된 변경 몇 건은 DB 복구 대신 관리자 웹의 되돌리기를 쓴다.
-- **매달 한 번** `./deploy.sh compose run --rm backup restore-test`를 돌린다. 임시 DB에 복구해 보고 지우므로 운영에는 영향이 없다.
+- **매달 한 번** 관리자 운영 탭 > 백업에서 **복구 테스트**를 누르거나 `./deploy.sh compose run --rm backup restore-test`를 돌린다. 임시 DB에 복구해 보고 지우므로 운영에는 영향이 없다.
 
 ## 학기 시작 때 할 일
 

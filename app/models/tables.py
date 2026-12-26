@@ -52,6 +52,11 @@ def pg_enum(e: type[enum.Enum], **kw: Any) -> Mapped[Any]:
     return mapped_column(Enum(e, values_callable=lambda x: [m.value for m in x]), **kw)
 
 
+def version() -> Mapped[int]:
+    """낙관적 잠금용. 고칠 때마다 1씩 올린다."""
+    return mapped_column(server_default="1")
+
+
 # ========== Enums ==========
 class RosterKind(enum.StrEnum):
     teacher = "teacher"
@@ -124,6 +129,7 @@ class Roster(Base):
     kind: Mapped[RosterKind] = pg_enum(RosterKind)
     # users ↔ rosters 순환 참조라 FK는 테이블 생성 후 추가
     user_id: Mapped[int | None] = fk("users.id", use_alter=True)
+    version: Mapped[int] = version()
 
 
 class User(Base):
@@ -143,6 +149,7 @@ class Teacher(Base):
     name: Mapped[str]
     roster_id: Mapped[int | None] = fk("rosters.id")
     subjects: Mapped[list[str] | None] = mapped_column(ARRAY(String))  # 담당 과목
+    version: Mapped[int] = version()
 
 
 # ========== 기간·교시 ==========
@@ -152,6 +159,7 @@ class Term(Base):
     code: Mapped[str] = mapped_column(String, unique=True)  # 예: 2027-1
     start_date: Mapped[dt.date]
     end_date: Mapped[dt.date]
+    version: Mapped[int] = version()
 
 
 class PeriodSet(Base):
@@ -159,6 +167,7 @@ class PeriodSet(Base):
     id: Mapped[int] = pk()
     term_id: Mapped[int] = fk("terms.id")
     name: Mapped[str]  # 기본 / 단축 / 시험
+    version: Mapped[int] = version()
 
 
 class Period(Base):
@@ -177,12 +186,14 @@ class DaySchedule(Base):
     __tablename__ = "day_schedules"
     date: Mapped[dt.date] = mapped_column(primary_key=True)
     period_set_id: Mapped[int] = fk("period_sets.id")
+    version: Mapped[int] = version()
 
 
 class Holiday(Base):
     __tablename__ = "holidays"
     date: Mapped[dt.date] = mapped_column(primary_key=True)
     name: Mapped[str]
+    version: Mapped[int] = version()
 
 
 class AcademicEvent(Base):
@@ -214,6 +225,7 @@ class Subject(Base):
     __tablename__ = "subjects"
     id: Mapped[int] = pk()
     name: Mapped[str] = mapped_column(String, unique=True)
+    version: Mapped[int] = version()
 
 
 class Room(Base):
@@ -221,6 +233,7 @@ class Room(Base):
     id: Mapped[int] = pk()
     name: Mapped[str] = mapped_column(String, unique=True)
     is_special: Mapped[bool] = mapped_column(Boolean, server_default="false")  # 특별실 여부
+    version: Mapped[int] = version()
 
 
 class Group(Base):
@@ -231,6 +244,7 @@ class Group(Base):
     grade: Mapped[int | None] = small()  # 방과후 강좌가 전 학년 대상이면 비운다
     name: Mapped[str]
     home_room_id: Mapped[int | None] = fk("rooms.id")
+    version: Mapped[int] = version()
 
 
 class GroupParent(Base):
@@ -253,7 +267,7 @@ class BaseSlot(Base):
     room_id: Mapped[int | None] = fk("rooms.id")  # 비면 그룹 홈교실
     effective_from: Mapped[dt.date]
     effective_to: Mapped[dt.date | None]
-    version: Mapped[int] = mapped_column(server_default="1")
+    version: Mapped[int] = version()
     updated_at: Mapped[dt.datetime] = tstz(server_default=func.now(), onupdate=func.now())
 
 
@@ -288,7 +302,7 @@ class Change(TimestampMixin, Base):
     room_id: Mapped[int | None] = fk("rooms.id")
     swap_pair_id: Mapped[uuid.UUID | None] = mapped_column(index=True)  # 교체·방과후 변경 2건 묶음
     memo: Mapped[str | None] = mapped_column(Text)
-    version: Mapped[int] = mapped_column(server_default="1")
+    version: Mapped[int] = version()
     created_by: Mapped[int] = fk("users.id")
     source: Mapped[WriteSource] = pg_enum(WriteSource, server_default="web")
 

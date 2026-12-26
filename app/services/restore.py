@@ -14,8 +14,10 @@ from app.models.tables import (
     BaseSlot,
     Change,
     ChangeLog,
+    DaySchedule,
     Group,
     GroupParent,
+    Holiday,
     Period,
     PeriodSet,
     Room,
@@ -37,11 +39,14 @@ TABLES: dict[str, Table] = {
     "change": Change.__table__,  # type: ignore[dict-item]
     "base_slot": BaseSlot.__table__,  # type: ignore[dict-item]
     "slot_lock": SlotLock.__table__,  # type: ignore[dict-item]
+    "holiday": Holiday.__table__,  # type: ignore[dict-item]
+    "day_schedule": DaySchedule.__table__,  # type: ignore[dict-item]
     **{
         m.__tablename__: m.__table__  # type: ignore[misc]
         for m in (Term, PeriodSet, Period, Subject, Room, Roster, Teacher, Group)
     },
 }
+DAYS = ("holiday", "day_schedule")  # 날짜가 키인 표. entity_id는 20270301 같은 숫자
 PARENTS = GroupParent.__tablename__
 _LINKS = {
     "group_ids": (SlotGroup, SlotGroup.group_id),
@@ -53,6 +58,16 @@ _NOT_CONTENT = {"id", "version", "created_at", "updated_at", "user_id"}
 
 class StaleError(Exception):
     """이력에 적힌 결과가 지금 상태와 다르다 (그 뒤에 다시 수정됨)."""
+
+
+def day_id(day: dt.date) -> int:
+    return int(day.strftime("%Y%m%d"))
+
+
+def _key(entity: str, entity_id: int) -> Row:
+    if entity in DAYS:
+        return {"date": dt.date.fromisoformat(str(entity_id))}
+    return {"id": entity_id}
 
 
 def _parse(table: Table, name: str, value: Any) -> Any:
@@ -88,16 +103,20 @@ def read_all(
                 found[entity, i] = {"parent_group_ids": sorted(db.scalars(q))}
             continue
         table = TABLES[entity]
-        rows = select(table).where(table.c.id.in_(wanted))
+        by_day = entity in DAYS
+        column = table.c.date if by_day else table.c.id
+        rows = select(table).where(
+            column.in_([v for i in wanted for v in _key(entity, i).values()])
+        )
         for row in db.execute(rows.with_for_update() if lock else rows).mappings():
-            found[entity, row["id"]] = dict(row)
+            found[entity, day_id(row["date"]) if by_day else row["id"]] = dict(row)
         if entity == "base_slot":
-            for key, (model, column) in _LINKS.items():
+            for key, (model, link) in _LINKS.items():
                 for i in wanted:
                     if (entity, i) in found:
                         found[entity, i][key] = []
-                links = select(model.slot_id, column).where(model.slot_id.in_(wanted))
-                for slot_id, value in db.execute(links.order_by(column)):
+                links = select(model.slot_id, link).where(model.slot_id.in_(wanted))
+                for slot_id, value in db.execute(links.order_by(link)):
                     found[entity, slot_id][key].append(value)
     return found
 
@@ -129,17 +148,19 @@ def _write(db: Session, entity: str, entity_id: int, row: Row | None, target: Ro
             db.execute(insert(GroupParent).values(group_id=entity_id, parent_group_id=parent_id))
         return
     table = TABLES[entity]
+    [(name, value)] = _key(entity, entity_id).items()
+    here = table.c[name] == value
     if entity == "base_slot":
         for model, _ in _LINKS.values():
             db.execute(delete(model).where(model.slot_id == entity_id))
     if target is None:
-        db.execute(delete(table).where(table.c.id == entity_id))
+        db.execute(delete(table).where(here))
         return
 
     values = _values(table, target)
     if row is None:
         # id와 등록 시각까지 그대로 살린다. version은 지우기 전에 쓰던 값과 겹치지 않게 올린다
-        values = {k: v for k, v in values.items() if k != "updated_at"} | {"id": entity_id}
+        values = {k: v for k, v in values.items() if k != "updated_at"} | {name: value}
         if "version" in table.c:
             values["version"] = _last_version(db, entity, entity_id) + 1
         db.execute(insert(table).values(values))
@@ -147,7 +168,7 @@ def _write(db: Session, entity: str, entity_id: int, row: Row | None, target: Ro
         values = {k: v for k, v in values.items() if k not in _NOT_CONTENT}
         if "version" in table.c:
             values["version"] = row["version"] + 1
-        db.execute(update(table).where(table.c.id == entity_id).values(values))
+        db.execute(update(table).where(here).values(values))
     if entity == "base_slot":
         for key, (model, column) in _LINKS.items():
             for value in target[key]:
