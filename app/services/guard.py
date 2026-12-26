@@ -45,18 +45,27 @@ class Snapshot:
     issues: list[Issue] = field(default_factory=list)
     cells: dict[Key, tuple[Schedule, Cell]] = field(default_factory=dict)
 
+    def add(self, other: "Snapshot") -> None:
+        self.issues += other.issues
+        self.cells |= other.cells
 
-def take(db: Session, days: Iterable[dt.date]) -> Snapshot:
-    days = sorted(set(days))
+
+def snapshot_of(s: Schedule, days: Iterable[dt.date]) -> Snapshot:
     snap = Snapshot()
-    whole = None
-    if days and (days[-1] - days[0]).days <= _MAX_RANGE:
-        whole = load_schedule(db, days[0], days[-1])
     for day in days:
-        s = whole or load_schedule(db, day, day)
         snap.issues += find_issues(s, day)
         for cell in s.cells(day):
             snap.cells[(day, cell.period_number, cell.group_id)] = (s, cell)
+    return snap
+
+
+def take(db: Session, days: Iterable[dt.date]) -> Snapshot:
+    days = sorted(set(days))
+    if days and (days[-1] - days[0]).days <= _MAX_RANGE:
+        return snapshot_of(load_schedule(db, days[0], days[-1]), days)
+    snap = Snapshot()
+    for day in days:
+        snap.add(snapshot_of(load_schedule(db, day, day), [day]))
     return snap
 
 

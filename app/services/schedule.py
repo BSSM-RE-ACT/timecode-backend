@@ -30,6 +30,9 @@ def days_between(start: dt.date, end: dt.date) -> list[dt.date]:
     return [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]
 
 
+EMPTY = "empty"  # 기본 수업도 변경도 없는 칸의 버전
+
+
 @dataclass
 class Schedule:
     """공휴일·방학·학기 밖인 날은 slots에 없다."""
@@ -67,6 +70,17 @@ class Schedule:
             day_off=self.is_off(day),
         )
         return [c for c in cells if self.has_period(day, c.period_number)]
+
+    def version(self, day: dt.date, cell: Cell | None) -> str:
+        """그 칸을 이루는 기본 칸과 변경들의 버전. 하나라도 바뀌면 달라진다."""
+        if cell is None or (cell.base_slot_id is None and not cell.change_ids):
+            return EMPTY
+        slots = [s for s in self.slots.get(day, ()) if s.id == cell.base_slot_id]
+        changes = [c for c in self.changes.get(day, ()) if c.id in cell.change_ids]
+        return ",".join(
+            [f"b{s.id}.{s.version}" for s in slots]
+            + [f"c{c.id}.{c.version}" for c in sorted(changes, key=lambda c: c.id)]
+        )
 
     def room(self, cell: Cell) -> int | None:
         """칸에 교실이 비어 있으면 그룹 홈교실."""

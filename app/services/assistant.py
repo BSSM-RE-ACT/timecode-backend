@@ -35,7 +35,7 @@ from app.schemas.assistant import (
     NoticeRead,
     Understood,
 )
-from app.schemas.change import CellRef, CellSwap, ChangeCreate
+from app.schemas.change import CellSwap, ChangeCreate, CheckedCellRef
 from app.schemas.free import FreeTeacher
 from app.services import recommend
 from app.services.common import InvalidError
@@ -444,7 +444,7 @@ class Draft:
             cell = next(
                 (c for c in s.cells(day) if (c.period_number, c.group_id) == (period, group)), None
             )
-            refs.append(CellRef(date=day, period_number=period, group_id=group))
+            refs.append(CheckedCellRef(date=day, period_number=period, group_id=group))
             empty = f"{day_name(day)} {period}교시 {self.names.groups[group].name} (빈 시간)"
             labels.append(self.label(day, cell) if cell and cell.has_lesson else empty)
         if labels[0].endswith("(빈 시간)"):
