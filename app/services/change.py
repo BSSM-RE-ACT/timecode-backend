@@ -2,14 +2,23 @@
 
 import datetime as dt
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.models.tables import Change, ChangeLog, ChangeScope, ChangeType, WriteSource
+from app.models.tables import (
+    Change,
+    ChangeLog,
+    ChangeScope,
+    ChangeType,
+    Group,
+    GroupType,
+    WriteSource,
+)
 from app.schemas.change import (
     ChangeBatchRead,
     ChangeCreate,
@@ -44,6 +53,17 @@ def _check(c: Change) -> None:
         raise InvalidError("보강(substitute)이면 new_teacher_id가 필요합니다")
     if c.type == ChangeType.room and c.room_id is None:
         raise InvalidError("교실변경(room)이면 room_id가 필요합니다")
+
+
+def _check_groups(db: Session, changes: Iterable[Change], *, afterschool: bool) -> None:
+    """방과후 강좌는 묶음 단위로만 바꾼다. 정규 변경이 강좌에, 강좌 변경이 반에 걸리지 않게 한다."""
+    ids = {c.group_id for c in changes if c.group_id is not None}
+    with db.no_autoflush:  # 저장은 flush()에서만 해야 DB 오류가 알아볼 수 있는 응답이 된다
+        types = db.scalars(select(Group.type).where(Group.id.in_(ids))).all()
+    if afterschool and any(t != GroupType.afterschool for t in types):
+        raise InvalidError("방과후 강좌만 고를 수 있습니다")
+    if not afterschool and GroupType.afterschool in types:
+        raise InvalidError("방과후 강좌는 방과후 변경으로 등록하세요")
 
 
 def lock_days(db: Session, days: Iterable[dt.date]) -> None:
@@ -137,12 +157,13 @@ def get_change(db: Session, change_id: int) -> ChangeRead:
 
 
 def _add(
-    db: Session, items: list[ChangeCreate], user_id: int
+    db: Session, items: Sequence[ChangeCreate], user_id: int, *, afterschool: bool = False
 ) -> tuple[list[Change], list[IssueRead], list[IssueRead]]:
     """저장(flush)까지만 하고 새로 생긴 충돌·경고를 돌려준다. 커밋·롤백은 호출한 쪽에서."""
     changes = [Change(**i.model_dump(), created_by=user_id, source=WriteSource.web) for i in items]
     for change in changes:
         _check(change)
+    _check_groups(db, changes, afterschool=afterschool)
     # 교체 2건을 같이 보내면 자동으로 묶는다
     swaps = [c for c in changes if c.type == ChangeType.swap]
     if len(swaps) == 2 and all(c.swap_pair_id is None for c in swaps):
@@ -159,16 +180,17 @@ def _add(
 
 def create_changes(
     db: Session,
-    items: list[ChangeCreate],
+    items: Sequence[ChangeCreate],
     user_id: int,
     *,
+    afterschool: bool = False,
     verify: Callable[[], None] | None = None,
 ) -> ChangeBatchRead:
     """여러 건을 한꺼번에 등록. 하나라도 충돌하면 전부 취소.
 
     verify: 충돌 검증 뒤 커밋 전에 부르는 추가 검사. ServiceError를 내면 전부 취소.
     """
-    changes, conflicts, warnings = _add(db, items, user_id)
+    changes, conflicts, warnings = _add(db, items, user_id, afterschool=afterschool)
     _reject(db, conflicts)
     if verify is not None:
         try:
@@ -189,9 +211,11 @@ def create_change(db: Session, data: ChangeCreate, user_id: int) -> ChangeRead:
     return create_changes(db, [data], user_id).changes[0]
 
 
-def validate_changes(db: Session, items: list[ChangeCreate], user_id: int) -> ChangeValidation:
+def validate_changes(
+    db: Session, items: Sequence[ChangeCreate], user_id: int, *, afterschool: bool = False
+) -> ChangeValidation:
     """등록했을 때의 충돌·경고만 알려주고 저장하지 않는다."""
-    _, conflicts, warnings = _add(db, items, user_id)
+    _, conflicts, warnings = _add(db, items, user_id, afterschool=afterschool)
     db.rollback()
     # 저장하지 않은 변경의 id는 의미가 없으니 뺀다
     unsaved = [i.model_copy(update={"change_ids": []}) for i in conflicts + warnings]
@@ -201,31 +225,66 @@ def validate_changes(db: Session, items: list[ChangeCreate], user_id: int) -> Ch
 
 def update_change(db: Session, change_id: int, data: ChangeUpdate, user_id: int) -> ChangeRead:
     change = _get(db, change_id, lock=True)
-    if change.version != data.version:
-        raise ConflictError("다른 사람이 먼저 수정했습니다. 새로고침 후 다시 시도하세요")
-    before = ChangeRead.model_validate(change)
-    day = data.date or change.date
-    lock_days(db, [day])
-    issues = _find(db, [day])
+    values = data.model_dump(exclude_unset=True, exclude={"version"})
+    return _update(db, [(change, values)], data.version, user_id)[0]
 
-    for key, value in data.model_dump(exclude_unset=True, exclude={"version"}).items():
-        setattr(change, key, value)
-    _check(change)
-    change.version += 1
+
+def update_pair(
+    db: Session,
+    pair_id: uuid.UUID,
+    version: int,
+    values: list[dict[str, Any]],
+    user_id: int,
+) -> list[ChangeRead]:
+    """방과후 변경 2건을 함께 고친다. values는 교시 순."""
+    changes = db.scalars(
+        select(Change)
+        .where(Change.swap_pair_id == pair_id)
+        .order_by(Change.period_number)
+        .with_for_update()
+    ).all()
+    if not changes:
+        raise NotFoundError("변경 내역을 찾을 수 없습니다")
+    _check_groups(db, changes, afterschool=True)
+    return _update(db, list(zip(changes, values, strict=True)), version, user_id, afterschool=True)
+
+
+def _update(
+    db: Session,
+    targets: list[tuple[Change, dict[str, Any]]],
+    version: int,
+    user_id: int,
+    *,
+    afterschool: bool = False,
+) -> list[ChangeRead]:
+    if any(change.version != version for change, _ in targets):
+        raise ConflictError("다른 사람이 먼저 수정했습니다. 새로고침 후 다시 시도하세요")
+    before = [ChangeRead.model_validate(change) for change, _ in targets]
+    days = {values.get("date") or change.date for change, values in targets}
+    lock_days(db, days)
+    issues = _find(db, days)
+
+    for change, values in targets:
+        for key, value in values.items():
+            setattr(change, key, value)
+        _check(change)
+        change.version += 1
+    _check_groups(db, [change for change, _ in targets], afterschool=afterschool)
     flush(db)
-    conflicts, _ = _split(db, new_issues(issues, _find(db, [day])))
+    conflicts, _ = _split(db, new_issues(issues, _find(db, days)))
     _reject(db, conflicts)
 
-    after = ChangeRead.model_validate(change)
-    write_log(
-        db,
-        entity=ENTITY,
-        entity_id=change.id,
-        action="update",
-        user_id=user_id,
-        before=before,
-        after=after,
-    )
+    after = [ChangeRead.model_validate(change) for change, _ in targets]
+    for old, new in zip(before, after, strict=True):
+        write_log(
+            db,
+            entity=ENTITY,
+            entity_id=new.id,
+            action="update",
+            user_id=user_id,
+            before=old,
+            after=new,
+        )
     flush(db, commit=True)
     return after
 
@@ -244,9 +303,14 @@ def delete_change(db: Session, change_id: int, user_id: int) -> None:
             )
         )
     for target in targets:
-        before = ChangeRead.model_validate(target)
-        db.delete(target)
-        write_log(
-            db, entity=ENTITY, entity_id=target.id, action="delete", user_id=user_id, before=before
-        )
+        remove(db, target, user_id)
     flush(db, commit=True)
+
+
+def remove(db: Session, change: Change, user_id: int) -> None:
+    """이력을 남기고 지운다. 커밋은 호출한 쪽에서."""
+    before = ChangeRead.model_validate(change)
+    db.delete(change)
+    write_log(
+        db, entity=ENTITY, entity_id=change.id, action="delete", user_id=user_id, before=before
+    )

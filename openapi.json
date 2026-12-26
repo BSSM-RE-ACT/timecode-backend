@@ -1230,6 +1230,347 @@
         }
       }
     },
+    "/api/afterschool/courses": {
+      "post": {
+        "tags": [
+          "afterschool"
+        ],
+        "summary": "Create Course",
+        "description": "강좌와 요일·시간을 한꺼번에 등록. 같은 이름의 과목이 없으면 함께 만든다.",
+        "operationId": "create_course_api_afterschool_courses_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "교사·교실 충돌 또는 동시 수정",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/afterschool/courses/{course_id}": {
+      "put": {
+        "tags": [
+          "afterschool"
+        ],
+        "summary": "Update Course",
+        "description": "그 학기의 강좌를 보낸 내용으로 통째로 바꾼다.",
+        "operationId": "update_course_api_afterschool_courses__course_id__put",
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Course Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "교사·교실 충돌 또는 동시 수정",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "afterschool"
+        ],
+        "summary": "Delete Course",
+        "description": "그 학기의 시간과 변경을 모두 지운다.",
+        "operationId": "delete_course_api_afterschool_courses__course_id__delete",
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Course Id"
+            }
+          },
+          {
+            "name": "term_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Term Id"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "조회한 값. 그사이 바뀌었으면 409",
+              "title": "Revision"
+            },
+            "description": "조회한 값. 그사이 바뀌었으면 409"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "교사·교실 충돌 또는 동시 수정",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/afterschool/changes": {
+      "post": {
+        "tags": [
+          "afterschool"
+        ],
+        "summary": "Create Change",
+        "description": "휴강·보강·교실변경을 두 교시에 함께 등록. 지울 때는 DELETE /changes/{id}로 둘 다 지워진다.",
+        "operationId": "create_change_api_afterschool_changes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlockChangeCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeBatchRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "교사·교실 충돌 또는 동시 수정",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/afterschool/changes/validate": {
+      "post": {
+        "tags": [
+          "afterschool"
+        ],
+        "summary": "Validate Change",
+        "description": "저장하지 않고 충돌·경고만 미리 확인.",
+        "operationId": "validate_change_api_afterschool_changes_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlockChangeCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeValidation"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/afterschool/changes/{pair_id}": {
+      "put": {
+        "tags": [
+          "afterschool"
+        ],
+        "summary": "Update Change",
+        "description": "pair_id는 변경의 swap_pair_id.",
+        "operationId": "update_change_api_afterschool_changes__pair_id__put",
+        "parameters": [
+          {
+            "name": "pair_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Pair Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlockChangeUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChangeRead"
+                  },
+                  "title": "Response Update Change Api Afterschool Changes  Pair Id  Put"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "교사·교실 충돌 또는 동시 수정",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/timetable/me": {
       "get": {
         "tags": [
@@ -2974,9 +3315,9 @@
               "anyOf": [
                 {
                   "type": "integer",
-                  "maximum": 7,
+                  "maximum": 11,
                   "minimum": 1,
-                  "description": "교시"
+                  "description": "정규 1~7교시, 방과후 8~11교시"
                 },
                 {
                   "type": "null"
@@ -3039,9 +3380,9 @@
               "anyOf": [
                 {
                   "type": "integer",
-                  "maximum": 7,
+                  "maximum": 11,
                   "minimum": 1,
-                  "description": "교시"
+                  "description": "정규 1~7교시, 방과후 8~11교시"
                 },
                 {
                   "type": "null"
@@ -3872,7 +4213,7 @@
             "maximum": 7.0,
             "minimum": 1.0,
             "title": "Period Number",
-            "description": "교시"
+            "description": "정규 교시"
           },
           "subject_id": {
             "type": "integer",
@@ -3951,10 +4292,10 @@
           },
           "period_number": {
             "type": "integer",
-            "maximum": 7.0,
+            "maximum": 11.0,
             "minimum": 1.0,
             "title": "Period Number",
-            "description": "교시"
+            "description": "정규 1~7교시, 방과후 8~11교시"
           },
           "subject_id": {
             "type": "integer",
@@ -4073,7 +4414,7 @@
                 "type": "integer",
                 "maximum": 7.0,
                 "minimum": 1.0,
-                "description": "교시"
+                "description": "정규 교시"
               },
               {
                 "type": "null"
@@ -4163,6 +4504,185 @@
         ],
         "title": "BaseSlotUpdate",
         "description": "보낸 필드만 바뀐다. group_ids·teacher_ids를 보내면 통째로 교체."
+      },
+      "BlockChangeCreate": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "block": {
+            "type": "integer",
+            "maximum": 2.0,
+            "minimum": 1.0,
+            "title": "Block",
+            "description": "1=방과후1(8·9교시), 2=방과후2(10·11교시)"
+          },
+          "group_id": {
+            "type": "integer",
+            "title": "Group Id",
+            "description": "강좌 id"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "cancel",
+              "substitute",
+              "room"
+            ],
+            "title": "Type"
+          },
+          "teacher_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teacher Id",
+            "description": "팀티칭에서 빠지는 교사. 비면 모두 바뀐다"
+          },
+          "new_teacher_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Teacher Id",
+            "description": "type=substitute(보강)이면 필수"
+          },
+          "room_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Id",
+            "description": "type=room(교실변경)이면 필수"
+          },
+          "memo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "block",
+          "group_id",
+          "type"
+        ],
+        "title": "BlockChangeCreate",
+        "description": "휴강·보강·교실변경. 두 교시에 같은 변경이 함께 저장된다."
+      },
+      "BlockChangeUpdate": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "block": {
+            "type": "integer",
+            "maximum": 2.0,
+            "minimum": 1.0,
+            "title": "Block",
+            "description": "1=방과후1(8·9교시), 2=방과후2(10·11교시)"
+          },
+          "group_id": {
+            "type": "integer",
+            "title": "Group Id",
+            "description": "강좌 id"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "cancel",
+              "substitute",
+              "room"
+            ],
+            "title": "Type"
+          },
+          "teacher_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teacher Id",
+            "description": "팀티칭에서 빠지는 교사. 비면 모두 바뀐다"
+          },
+          "new_teacher_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Teacher Id",
+            "description": "type=substitute(보강)이면 필수"
+          },
+          "room_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Id",
+            "description": "type=room(교실변경)이면 필수"
+          },
+          "memo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memo"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "block",
+          "group_id",
+          "type",
+          "version"
+        ],
+        "title": "BlockChangeUpdate",
+        "description": "전체를 보낸다."
       },
       "BoardCell": {
         "properties": {
@@ -4299,9 +4819,20 @@
             "type": "string",
             "title": "Name"
           },
+          "type": {
+            "$ref": "#/components/schemas/GroupType"
+          },
           "grade": {
-            "type": "integer",
-            "title": "Grade"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade",
+            "description": "방과후 강좌가 전 학년 대상이면 null"
           },
           "parent_ids": {
             "items": {
@@ -4317,6 +4848,7 @@
           "id",
           "code",
           "name",
+          "type",
           "grade",
           "parent_ids"
         ],
@@ -4582,7 +5114,7 @@
             "maximum": 7.0,
             "minimum": 1.0,
             "title": "Period Number",
-            "description": "교시"
+            "description": "정규 교시"
           },
           "group_id": {
             "type": "integer",
@@ -4692,7 +5224,7 @@
                 "type": "integer",
                 "maximum": 7.0,
                 "minimum": 1.0,
-                "description": "교시"
+                "description": "정규 교시"
               },
               {
                 "type": "null"
@@ -4777,7 +5309,7 @@
               }
             ],
             "title": "Swap Pair Id",
-            "description": "교체 2건 묶음"
+            "description": "교체·방과후 변경 2건 묶음. 하나를 지우면 같이 지워진다"
           },
           "memo": {
             "anyOf": [
@@ -4829,9 +5361,9 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 7.0,
+                "maximum": 11.0,
                 "minimum": 1.0,
-                "description": "교시"
+                "description": "정규 1~7교시, 방과후 8~11교시"
               },
               {
                 "type": "null"
@@ -4916,7 +5448,7 @@
               }
             ],
             "title": "Swap Pair Id",
-            "description": "교체 2건 묶음"
+            "description": "교체·방과후 변경 2건 묶음. 하나를 지우면 같이 지워진다"
           },
           "memo": {
             "anyOf": [
@@ -5016,7 +5548,7 @@
                 "type": "integer",
                 "maximum": 7.0,
                 "minimum": 1.0,
-                "description": "교시"
+                "description": "정규 교시"
               },
               {
                 "type": "null"
@@ -5221,6 +5753,150 @@
           "consent_required"
         ],
         "title": "ConsentStatus"
+      },
+      "CourseRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "그룹 id. 시간표 조회의 groups에 넣는다"
+          },
+          "term_id": {
+            "type": "integer",
+            "title": "Term Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "grade": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade",
+            "description": "비면 전 학년"
+          },
+          "revision": {
+            "type": "string",
+            "title": "Revision"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/SessionRead"
+            },
+            "type": "array",
+            "title": "Sessions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "term_id",
+          "name",
+          "grade",
+          "revision",
+          "sessions"
+        ],
+        "title": "CourseRead"
+      },
+      "CourseUpdate": {
+        "properties": {
+          "term_id": {
+            "type": "integer",
+            "title": "Term Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "grade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade",
+            "description": "비면 전 학년"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/SessionWrite"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Sessions"
+          },
+          "revision": {
+            "type": "string",
+            "title": "Revision",
+            "description": "조회한 값을 그대로 보낸다. 그사이 바뀌었으면 409"
+          }
+        },
+        "type": "object",
+        "required": [
+          "term_id",
+          "name",
+          "sessions",
+          "revision"
+        ],
+        "title": "CourseUpdate"
+      },
+      "CourseWrite": {
+        "properties": {
+          "term_id": {
+            "type": "integer",
+            "title": "Term Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "grade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade",
+            "description": "비면 전 학년"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/SessionWrite"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Sessions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "term_id",
+          "name",
+          "sessions"
+        ],
+        "title": "CourseWrite"
       },
       "Device": {
         "properties": {
@@ -5516,7 +6192,8 @@
         "enum": [
           "class",
           "major",
-          "elective"
+          "elective",
+          "afterschool"
         ],
         "title": "GroupType"
       },
@@ -6131,6 +6808,124 @@
         ],
         "title": "RosterKind"
       },
+      "SessionRead": {
+        "properties": {
+          "weekday": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Weekday",
+            "description": "1=월 ~ 5=금"
+          },
+          "block": {
+            "type": "integer",
+            "maximum": 2.0,
+            "minimum": 1.0,
+            "title": "Block",
+            "description": "1=방과후1(8·9교시), 2=방과후2(10·11교시)"
+          },
+          "effective_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Effective From"
+          },
+          "effective_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective To"
+          },
+          "teachers": {
+            "items": {
+              "$ref": "#/components/schemas/NamedItem"
+            },
+            "type": "array",
+            "title": "Teachers"
+          },
+          "room": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NamedItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "weekday",
+          "block",
+          "effective_from",
+          "effective_to",
+          "teachers",
+          "room"
+        ],
+        "title": "SessionRead"
+      },
+      "SessionWrite": {
+        "properties": {
+          "weekday": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Weekday",
+            "description": "1=월 ~ 5=금"
+          },
+          "block": {
+            "type": "integer",
+            "maximum": 2.0,
+            "minimum": 1.0,
+            "title": "Block",
+            "description": "1=방과후1(8·9교시), 2=방과후2(10·11교시)"
+          },
+          "effective_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Effective From"
+          },
+          "effective_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Effective To"
+          },
+          "teacher_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Teacher Ids"
+          },
+          "room_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "weekday",
+          "block",
+          "effective_from",
+          "effective_to"
+        ],
+        "title": "SessionWrite",
+        "description": "강좌가 열리는 요일·시간 하나."
+      },
       "Severity": {
         "type": "string",
         "enum": [
@@ -6352,6 +7147,11 @@
             "type": "integer",
             "title": "Cancelled",
             "description": "휴강·행사로 빠진 시수"
+          },
+          "afterschool": {
+            "type": "integer",
+            "title": "Afterschool",
+            "description": "방과후 시수 (변경까지 반영). 한 묶음이 2시간"
           }
         },
         "type": "object",
@@ -6362,10 +7162,11 @@
           "actual",
           "substituted",
           "covered",
-          "cancelled"
+          "cancelled",
+          "afterschool"
         ],
         "title": "TeacherHours",
-        "description": "시수. 합반은 1시간으로 센다."
+        "description": "시수. 합반은 1시간으로 센다. afterschool 말고는 모두 정규 수업만 센다."
       },
       "TeacherItem": {
         "properties": {

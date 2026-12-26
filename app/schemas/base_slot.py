@@ -2,7 +2,7 @@ import datetime as dt
 
 from pydantic import BaseModel, Field
 
-from app.schemas.common import PeriodNumber, Version, Weekday
+from app.schemas.common import AnyPeriodNumber, PeriodNumber, Version, Weekday
 
 
 class BaseSlotCreate(BaseModel):
@@ -34,5 +34,6 @@ class BaseSlotUpdate(BaseModel):
 
 class BaseSlotRead(BaseSlotCreate):
     id: int
+    period_number: AnyPeriodNumber
     version: int
     updated_at: dt.datetime
