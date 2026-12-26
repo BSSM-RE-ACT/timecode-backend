@@ -347,6 +347,8 @@ def update_course(db: Session, course_id: int, data: CourseUpdate, user_id: int)
 
 def _save_group(db: Session, group: Group, data: CourseWrite, user_id: int) -> None:
     before = _GroupLog.model_validate(group) if group.id is not None else None
+    if before and (group.name, group.grade) != (data.name, data.grade):
+        group.version += 1
     group.code = group.name = data.name
     group.grade = data.grade
     db.add(group)

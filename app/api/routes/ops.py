@@ -5,17 +5,16 @@ from zoneinfo import ZoneInfo
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
+from redis.exceptions import RedisError
 from sqlalchemy import func, select, update
-from sqlalchemy.orm import aliased
 
 from app.api.deps import DbDep
 from app.api.routes.health import health_deep
+from app.core import metrics
 from app.core.config import get_settings
 from app.core.security import CurrentUser, require_role
 from app.models.tables import (
     ApiToken,
-    BackupKind,
-    BackupRun,
     ChangeLog,
     DeviceSubscription,
     Group,
@@ -29,6 +28,7 @@ from app.models.tables import (
     User,
     WriteSource,
 )
+from app.services.backup import Backup, list_backups, request_backup, request_restore_test
 from app.services.common import write_log
 from app.services.maintenance import KEY, Maintenance, current, lock, require_writable
 from mcp_server.tokens import issue_record
@@ -285,51 +285,75 @@ def health() -> dict[str, str]:
     return status
 
 
-class RestoreTest(BaseModel):
-    status: str
-    created_at: datetime
+class HourCount(BaseModel):
+    hour: int
+    requests: int
 
 
-class Backup(BaseModel):
+class Metrics(BaseModel):
+    requests: int
+    errors: int = Field(description="5xx 응답. 점검 모드로 막은 요청은 빼고 센다")
+    rate_limited: int = Field(description="요청 제한(429)으로 막은 수")
+    hourly: list[HourCount] = Field(description="시간대별 합계. 아직 지나지 않은 시간은 없다")
+
+
+class ErrorView(BaseModel):
     id: int
-    kind: BackupKind
-    status: str
-    size: int | None
-    location: str | None
     created_at: datetime
-    restore_test: RestoreTest | None = Field(description="이 백업으로 한 마지막 복구 테스트")
+    path: str
+    message: str
+
+
+def unavailable() -> HTTPException:
+    return HTTPException(503, "통계 저장소(Redis)에 연결할 수 없습니다.")
+
+
+@router.get("/metrics")
+def read_metrics(start: From = None, end: To = None) -> Metrics:
+    """비면 오늘. 35일까지 보관한다."""
+    now = metrics.now()
+    last = min(end or now.date(), now.date())
+    first = max(start or last, now.date() - timedelta(days=metrics.KEEP_DAYS))
+    if start and end and start > end:
+        raise HTTPException(422, "종료일은 시작일 이후여야 합니다.")
+    try:
+        hours = metrics.read_hours(first, last)
+    except RedisError as exc:
+        raise unavailable() from exc
+    if first == last == now.date():
+        hours = hours[: now.hour + 1]
+    return Metrics(
+        **{key: sum(h[key] for h in hours) for key in ("requests", "errors", "rate_limited")},
+        hourly=[HourCount(hour=i, requests=h["requests"]) for i, h in enumerate(hours)],
+    )
+
+
+@router.get("/errors")
+def errors(limit: Limit = 20) -> list[ErrorView]:
+    """최근 서버 에러. 자세한 내용은 Sentry에서 본다."""
+    try:
+        return [ErrorView(**row) for row in metrics.read_errors(limit)]
+    except RedisError as exc:
+        raise unavailable() from exc
 
 
 @router.get("/backups")
 def backups(db: DbDep, limit: Limit = 50, offset: Offset = 0) -> list[Backup]:
-    # 복구 테스트는 별도 행으로 쌓이고, 어느 백업인지는 파일 이름(location)으로 안다 (backup.sh)
-    test, tested = aliased(BackupRun), aliased(BackupRun)
-    latest = (
-        select(func.max(test.id))
-        .where(test.kind == BackupKind.restore_test, test.location == BackupRun.location)
-        .correlate(BackupRun)
-        .scalar_subquery()
-    )
-    rows = db.execute(
-        select(BackupRun, tested)
-        .outerjoin(tested, tested.id == latest)
-        .where(BackupRun.kind != BackupKind.restore_test)
-        .order_by(BackupRun.id.desc())
-        .limit(limit)
-        .offset(offset)
-    )
-    return [
-        Backup(
-            id=run.id,
-            kind=run.kind,
-            status=run.status,
-            size=run.size,
-            location=run.location,
-            created_at=run.created_at,
-            restore_test=result and RestoreTest(status=result.status, created_at=result.created_at),
-        )
-        for run, result in rows
-    ]
+    return list_backups(db, limit=limit, offset=offset)
+
+
+@router.post("/backups", status_code=202)
+def run_backup(db: DbDep, actor: Actor) -> Backup:
+    """백업 컨테이너가 10초쯤 안에 시작한다. 진행 상태는 목록에서 본다."""
+    require_writable(db)
+    return request_backup(db, actor.id)
+
+
+@router.post("/backups/{backup_id}/restore-test", status_code=202)
+def run_restore_test(backup_id: int, db: DbDep, actor: Actor) -> Backup:
+    """임시 DB에 복구해 보고 지운다. 운영 DB는 건드리지 않는다."""
+    require_writable(db)
+    return request_restore_test(db, backup_id, actor.id)
 
 
 class PushLogView(BaseModel):

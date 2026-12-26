@@ -52,7 +52,7 @@ def reader(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     with engine.begin() as connection:
         connection.exec_driver_sql(
             "CREATE TABLE teachers (id INTEGER PRIMARY KEY, name TEXT, "
-            "roster_id INTEGER, subjects TEXT)"
+            "roster_id INTEGER, subjects TEXT, version INTEGER DEFAULT 1)"
         )
         connection.exec_driver_sql(
             "CREATE TABLE users (id INTEGER PRIMARY KEY, google_subject TEXT UNIQUE, "

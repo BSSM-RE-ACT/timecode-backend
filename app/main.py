@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.router import api_router
 from app.core.config import get_settings
+from app.core.metrics import MetricsMiddleware
 from app.core.sentry import init_sentry
 from app.services.common import ServiceError
 
@@ -36,9 +37,13 @@ app.add_middleware(
     expose_headers=["ETag"],
 )
 
+if settings.env != "test":
+    app.add_middleware(MetricsMiddleware)
+
 app.include_router(api_router, prefix="/api")
 
 
 @app.exception_handler(ServiceError)
-def handle_service_error(_: Request, exc: ServiceError) -> JSONResponse:
+def handle_service_error(request: Request, exc: ServiceError) -> JSONResponse:
+    request.state.expected_error = True  # 에러 통계에서 뺀다
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail, **exc.extra})
