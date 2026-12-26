@@ -7,6 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -453,4 +454,9 @@ def remove(db: Session, r: Resource, key: Key, version: int | None, user_id: int
 
     # 지울 때 겹침이 생길 수 있는 것은 날짜가 키인 휴일·교시표뿐이다
     data = r.write.model_construct(home_room_id=None)
-    _apply(db, r, row, data, user_id, write)
+    try:
+        _apply(db, r, row, data, user_id, write)
+    except ConflictError as e:
+        if isinstance(e.__cause__, IntegrityError):
+            raise ConflictError("다른 데이터가 쓰고 있어 지울 수 없습니다") from e
+        raise

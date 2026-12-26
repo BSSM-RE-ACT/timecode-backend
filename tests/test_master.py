@@ -272,5 +272,5 @@ def test_roster_from_upload_keeps_its_email(client: TestClient, db: Session) -> 
 def test_teacher_in_use(client: TestClient, seed: SimpleNamespace, db: Session) -> None:
     add_slot(db, seed, 1, [seed.g1], [seed.t1])
     for path in (f"teachers/{seed.t1.id}", f"subjects/{seed.math.id}", f"terms/{seed.term.id}"):
-        assert "참조 중" in delete(client, path, 409)["detail"]
+        assert "쓰고 있어" in delete(client, path, 409)["detail"]
     assert db.get(Teacher, seed.t1.id) is not None
