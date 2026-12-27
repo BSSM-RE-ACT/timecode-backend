@@ -31,7 +31,7 @@ def _periods(s: Schedule, day: dt.date, period: int | None) -> list[int]:
     return [n for n in numbers if s.has_period(day, n)]
 
 
-def _is_away(s: Schedule, day: dt.date, period: int, teacher_id: int) -> bool:
+def is_away(s: Schedule, day: dt.date, period: int, teacher_id: int) -> bool:
     return any(
         c.scope == ChangeScope.teacher
         and c.teacher_id == teacher_id
@@ -68,7 +68,7 @@ def free_in(
             FreeTeacherPeriod(
                 period_number=n,
                 teachers=[
-                    t for t in teachers if n not in busy[t.id] and not _is_away(s, day, n, t.id)
+                    t for t in teachers if n not in busy[t.id] and not is_away(s, day, n, t.id)
                 ],
             )
             for n in _periods(s, day, period)

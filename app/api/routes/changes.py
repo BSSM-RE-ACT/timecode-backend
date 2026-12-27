@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query, status
 from app.api.deps import DbDep, EditorDep, ViewerDep
 from app.models.tables import ChangeType
 from app.schemas.change import (
+    CellRef,
     CellSwap,
     ChangeBatch,
     ChangeBatchRead,
@@ -14,11 +15,13 @@ from app.schemas.change import (
     ChangeRead,
     ChangeUpdate,
     ChangeValidation,
+    SwapBatch,
+    SwapCandidates,
 )
 from app.schemas.common import Version
 from app.schemas.issue import ConflictResponse
 from app.services import change as service
-from app.services.swap import swap_cells
+from app.services import swap as swaps
 
 router = APIRouter(prefix="/changes", tags=["changes"])
 CONFLICT: dict[int | str, dict[str, Any]] = {
@@ -78,6 +81,14 @@ def list_deleted(
     return service.list_deleted(db, since)
 
 
+@router.get("/swap-candidates")
+def swap_candidates(
+    db: DbDep, user: EditorDep, cell: Annotated[CellRef, Query()]
+) -> SwapCandidates:
+    """고른 수업과 같은 주, 같은 학급에서 바꿀 수 있는 칸과 2단계 연쇄 교체."""
+    return swaps.find_candidates(db, cell)
+
+
 @router.get("/{change_id}", response_model=ChangeRead)
 def get_change(change_id: int, db: DbDep, viewer: ViewerDep) -> ChangeRead:
     change = service.get_change(db, change_id)
@@ -109,7 +120,18 @@ def create_changes(data: ChangeBatch, db: DbDep, user: EditorDep) -> ChangeBatch
 )
 def swap(data: CellSwap, db: DbDep, user: EditorDep) -> ChangeBatchRead:
     """드래그 교체. 두 칸의 수업을 맞바꾸거나, 빈 칸이면 옮긴다. 하나를 지우면 짝도 지워진다."""
-    return swap_cells(db, data.source, data.target, data.memo, user.id)
+    return swaps.swap_cells(db, data.source, data.target, data.memo, user.id)
+
+
+@router.post(
+    "/swap-batch",
+    response_model=ChangeBatchRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=CONFLICT,
+)
+def swap_batch(data: SwapBatch, db: DbDep, user: EditorDep) -> ChangeBatchRead:
+    """여러 교체를 한 번에 저장. 하나라도 안 되면 전부 취소하고, 실행 취소도 한 번에 된다."""
+    return swaps.swap_batch(db, data.swaps, data.memo, user.id)
 
 
 @router.post("/validate", response_model=ChangeValidation)

@@ -1016,6 +1016,72 @@
         }
       }
     },
+    "/api/changes/swap-candidates": {
+      "get": {
+        "tags": [
+          "changes"
+        ],
+        "summary": "Swap Candidates",
+        "description": "고른 수업과 같은 주, 같은 학급에서 바꿀 수 있는 칸과 2단계 연쇄 교체.",
+        "operationId": "swap_candidates_api_changes_swap_candidates_get",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Date"
+            }
+          },
+          {
+            "name": "period_number",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 7,
+              "minimum": 1,
+              "description": "정규 교시",
+              "title": "Period Number"
+            },
+            "description": "정규 교시"
+          },
+          {
+            "name": "group_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Group Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwapCandidates"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/changes/{change_id}": {
       "get": {
         "tags": [
@@ -1246,6 +1312,58 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CellSwap"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeBatchRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "시간표 충돌 또는 동시 수정",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/changes/swap-batch": {
+      "post": {
+        "tags": [
+          "changes"
+        ],
+        "summary": "Swap Batch",
+        "description": "여러 교체를 한 번에 저장. 하나라도 안 되면 전부 취소하고, 실행 취소도 한 번에 된다.",
+        "operationId": "swap_batch_api_changes_swap_batch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwapBatch"
               }
             }
           },
@@ -5393,6 +5511,11 @@
               }
             ],
             "title": "Memo"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "교체를 저장할 때 그대로 보낸다. 그사이 칸이 바뀌었으면 409. 목록에 없는 빈 칸은 \"empty\""
           }
         },
         "type": "object",
@@ -5406,7 +5529,8 @@
           "base",
           "locked",
           "change_ids",
-          "memo"
+          "memo",
+          "version"
         ],
         "title": "BoardCell",
         "description": "수업 한 칸. 휴강·행사여도 원래 수업 내용이 남아 있으니 status를 확인한다."
@@ -5736,34 +5860,6 @@
         "title": "CellDiff",
         "description": "기본 시간표와 달라진 칸 하나."
       },
-      "CellRef": {
-        "properties": {
-          "date": {
-            "type": "string",
-            "format": "date",
-            "title": "Date"
-          },
-          "period_number": {
-            "type": "integer",
-            "maximum": 7.0,
-            "minimum": 1.0,
-            "title": "Period Number",
-            "description": "정규 교시"
-          },
-          "group_id": {
-            "type": "integer",
-            "title": "Group Id"
-          }
-        },
-        "type": "object",
-        "required": [
-          "date",
-          "period_number",
-          "group_id"
-        ],
-        "title": "CellRef",
-        "description": "그날 시간표의 한 칸."
-      },
       "CellStatus": {
         "type": "string",
         "enum": [
@@ -5777,11 +5873,11 @@
       "CellSwap": {
         "properties": {
           "source": {
-            "$ref": "#/components/schemas/CellRef",
+            "$ref": "#/components/schemas/CheckedCellRef",
             "description": "끌어온 칸"
           },
           "target": {
-            "$ref": "#/components/schemas/CellRef",
+            "$ref": "#/components/schemas/CheckedCellRef",
             "description": "놓은 칸. 비어 있으면 그 자리로 옮긴다"
           },
           "memo": {
@@ -6325,6 +6421,46 @@
           "warnings"
         ],
         "title": "ChangeValidation"
+      },
+      "CheckedCellRef": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "period_number": {
+            "type": "integer",
+            "maximum": 7.0,
+            "minimum": 1.0,
+            "title": "Period Number",
+            "description": "정규 교시"
+          },
+          "group_id": {
+            "type": "integer",
+            "title": "Group Id"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version",
+            "description": "보낸 값이 그 칸의 지금 version과 다르면 409"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "period_number",
+          "group_id"
+        ],
+        "title": "CheckedCellRef"
       },
       "Committed": {
         "properties": {
@@ -8082,6 +8218,157 @@
         ],
         "title": "SubscriptionSummary"
       },
+      "SwapBatch": {
+        "properties": {
+          "swaps": {
+            "items": {
+              "$ref": "#/components/schemas/SwapStep"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Swaps"
+          },
+          "memo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "swaps"
+        ],
+        "title": "SwapBatch",
+        "description": "차례로 적용하고 마지막 결과만 검사한다. 연쇄 교체는 중간에 잠깐 겹쳐도 된다."
+      },
+      "SwapCandidates": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/VersionedCellRef"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/SwapTarget"
+            },
+            "type": "array",
+            "title": "Targets",
+            "description": "같은 주 같은 학급의 모든 칸 (날짜·교시 순)"
+          },
+          "chains": {
+            "items": {
+              "$ref": "#/components/schemas/SwapChain"
+            },
+            "type": "array",
+            "title": "Chains",
+            "description": "바로 바꿀 수 없는 칸에 다른 칸을 거쳐 넣는 방법. 같은 날끼리 먼저"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "targets",
+          "chains"
+        ],
+        "title": "SwapCandidates"
+      },
+      "SwapChain": {
+        "properties": {
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/SwapStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "steps"
+        ],
+        "title": "SwapChain",
+        "description": "2단계 연쇄 교체. steps를 그대로 POST /changes/swap-batch에 보내면 된다."
+      },
+      "SwapStep": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/VersionedCellRef"
+          },
+          "target": {
+            "$ref": "#/components/schemas/VersionedCellRef"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "title": "SwapStep"
+      },
+      "SwapTarget": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "period_number": {
+            "type": "integer",
+            "title": "Period Number"
+          },
+          "group_id": {
+            "type": "integer",
+            "title": "Group Id"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "swap",
+              "move"
+            ],
+            "title": "Kind",
+            "description": "move는 빈 칸으로 옮기는 것"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "안 되는 이유"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "period_number",
+          "group_id",
+          "version",
+          "kind",
+          "ok",
+          "reason"
+        ],
+        "title": "SwapTarget",
+        "description": "고른 수업을 이 칸과 바꿀 수 있는지."
+      },
       "TeacherHours": {
         "properties": {
           "teacher_id": {
@@ -8582,6 +8869,40 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VersionedCellRef": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "period_number": {
+            "type": "integer",
+            "maximum": 7.0,
+            "minimum": 1.0,
+            "title": "Period Number",
+            "description": "정규 교시"
+          },
+          "group_id": {
+            "type": "integer",
+            "title": "Group Id"
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Version",
+            "description": "저장하기 전 화면에 있던 version. 지금과 다르면 409"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "period_number",
+          "group_id",
+          "version"
+        ],
+        "title": "VersionedCellRef"
       },
       "Violations": {
         "properties": {

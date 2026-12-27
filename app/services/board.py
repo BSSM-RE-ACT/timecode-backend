@@ -37,6 +37,7 @@ def _day(s: Schedule, day: dt.date) -> BoardDay:
                 locked=find_lock(s, day, cell, old) is not None,
                 change_ids=list(cell.change_ids),
                 memo=cell.memo,
+                version=s.version(day, cell),
             )
         )
     return BoardDay(date=day, day_off=s.is_off(day), cells=cells)

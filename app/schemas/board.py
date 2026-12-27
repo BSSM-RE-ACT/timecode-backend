@@ -42,6 +42,10 @@ class BoardCell(LessonRead):
     locked: bool = Field(description="고정된 칸이라 바꿀 수 없음")
     change_ids: list[int]
     memo: str | None
+    version: str = Field(
+        description="교체를 저장할 때 그대로 보낸다. 그사이 칸이 바뀌었으면 409. "
+        '목록에 없는 빈 칸은 "empty"'
+    )
 
 
 class BoardDay(BaseModel):
