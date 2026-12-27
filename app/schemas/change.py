@@ -78,6 +78,10 @@ class CellRef(BaseModel):
     group_id: int
 
 
+class CandidateQuery(CellRef):
+    week: dt.date | None = Field(None, description="찾을 주의 아무 날짜. 비우면 고른 수업의 주")
+
+
 class CheckedCellRef(CellRef):
     version: str | None = Field(
         None, max_length=500, description="보낸 값이 그 칸의 지금 version과 다르면 409"
