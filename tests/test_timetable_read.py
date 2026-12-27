@@ -5,7 +5,7 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import JSON, create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -80,6 +80,8 @@ def reader(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
         Subject,
         Term,
     )
+    # SQLite에는 배열이 없다
+    monkeypatch.setattr(Change.__table__.c.co_teacher_ids, "type", JSON())
     Base.metadata.create_all(engine, tables=[model.__table__ for model in models])
     with Session(engine) as db:
         db.add_all(

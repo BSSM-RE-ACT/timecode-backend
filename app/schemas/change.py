@@ -18,6 +18,11 @@ class ChangeCreate(BaseModel):
     type: ChangeType
     subject_id: int | None = None
     new_teacher_id: int | None = Field(None, description="type=substitute(보강)이면 필수")
+    co_teacher_ids: list[int] = Field(
+        default_factory=list,
+        max_length=10,
+        description="교체한 수업을 여럿이 가르치면 new_teacher_id 말고 나머지 교사",
+    )
     room_id: int | None = Field(None, description="type=room(교실변경)이면 필수")
     swap_pair_id: uuid.UUID | None = Field(
         None, description="교체·방과후 변경 2건 묶음. 하나를 지우면 같이 지워진다"
@@ -37,6 +42,7 @@ class ChangeUpdate(BaseModel):
     type: ChangeType | None = None
     subject_id: int | None = None
     new_teacher_id: int | None = None
+    co_teacher_ids: list[int] = Field(default_factory=list, max_length=10)
     room_id: int | None = None
     swap_pair_id: uuid.UUID | None = None
     memo: str | None = None

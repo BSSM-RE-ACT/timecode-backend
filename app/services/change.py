@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, any_, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.core.config import get_settings
@@ -21,6 +21,7 @@ from app.models.tables import (
     GroupType,
     SlotGroup,
     SlotTeacher,
+    Teacher,
     WriteSource,
 )
 from app.schemas.change import (
@@ -69,6 +70,22 @@ def _check_groups(db: Session, changes: Iterable[Change], *, afterschool: bool) 
         raise InvalidError("방과후 강좌만 고를 수 있습니다")
     if not afterschool and GroupType.afterschool in types:
         raise InvalidError("방과후 강좌는 방과후 변경으로 등록하세요")
+
+
+def _check_co_teachers(db: Session, changes: Iterable[Change]) -> None:
+    """배열이라 외래 키가 없다. 없는 교사가 저장되지 않게 직접 확인한다."""
+    ids: set[int] = set()
+    for c in changes:
+        if c.co_teacher_ids and c.new_teacher_id is None:
+            raise InvalidError("co_teacher_ids는 new_teacher_id와 함께 보내야 합니다")
+        ids |= set(c.co_teacher_ids)
+    if not ids:
+        return
+    with db.no_autoflush:
+        # 확인한 뒤 저장하기 전에 지워지지 않게 잡아 둔다
+        found = set(db.scalars(select(Teacher.id).where(Teacher.id.in_(ids)).with_for_update()))
+    if ids - found:
+        raise NotFoundError("교사를 찾을 수 없습니다")
 
 
 def _get(db: Session, change_id: int) -> Change:
@@ -122,7 +139,10 @@ def _affects(group_ids: set[int]) -> ColumnElement[bool]:
     took_over = select(other.id).where(  # 교체·보강으로 그 시간을 맡게 된 교사
         other.scope == ChangeScope.group,
         other.date == Change.date,
-        other.new_teacher_id == Change.teacher_id,
+        or_(
+            other.new_teacher_id == Change.teacher_id,
+            Change.teacher_id == any_(other.co_teacher_ids),
+        ),
         other.group_id.in_(group_ids) | other.group_id.in_(parents),
         Change.period_number.is_(None)
         | other.period_number.is_(None)
@@ -197,6 +217,7 @@ def _add(
     for change in changes:
         _check(change)
     _check_groups(db, changes, afterschool=afterschool)
+    _check_co_teachers(db, changes)
     # 교체 2건을 같이 보내면 자동으로 묶는다
     swaps = [c for c in changes if c.type == ChangeType.swap]
     if len(swaps) == 2 and all(c.swap_pair_id is None for c in swaps):
@@ -297,6 +318,7 @@ def _update(
         _check(change)
         change.version += 1
     _check_groups(db, [change for change, _ in targets], afterschool=afterschool)
+    _check_co_teachers(db, [change for change, _ in targets])
     flush(db)
     conflicts, _ = split(db, compare(snapshot, take(db, days)))
     reject(db, conflicts)

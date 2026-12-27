@@ -7979,6 +7979,15 @@
             "title": "New Teacher Id",
             "description": "type=substitute(보강)이면 필수"
           },
+          "co_teacher_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Co Teacher Ids",
+            "description": "교체한 수업을 여럿이 가르치면 new_teacher_id 말고 나머지 교사"
+          },
           "room_id": {
             "anyOf": [
               {
@@ -8117,6 +8126,15 @@
             ],
             "title": "New Teacher Id",
             "description": "type=substitute(보강)이면 필수"
+          },
+          "co_teacher_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Co Teacher Ids",
+            "description": "교체한 수업을 여럿이 가르치면 new_teacher_id 말고 나머지 교사"
           },
           "room_id": {
             "anyOf": [
@@ -8312,6 +8330,14 @@
               }
             ],
             "title": "New Teacher Id"
+          },
+          "co_teacher_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Co Teacher Ids"
           },
           "room_id": {
             "anyOf": [

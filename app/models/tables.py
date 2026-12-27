@@ -299,6 +299,10 @@ class Change(TimestampMixin, Base):
     type: Mapped[ChangeType] = pg_enum(ChangeType)
     subject_id: Mapped[int | None] = fk("subjects.id")
     new_teacher_id: Mapped[int | None] = fk("teachers.id")
+    # 교체한 수업을 여럿이 가르치면 new_teacher_id 말고 나머지 교사
+    co_teacher_ids: Mapped[list[int]] = mapped_column(
+        ARRAY(Integer), default=list, server_default="{}"
+    )
     room_id: Mapped[int | None] = fk("rooms.id")
     swap_pair_id: Mapped[uuid.UUID | None] = mapped_column(index=True)  # 교체·방과후 변경 2건 묶음
     memo: Mapped[str | None] = mapped_column(Text)

@@ -39,6 +39,7 @@ class Chg:
     teacher_id: int | None = None
     subject_id: int | None = None
     new_teacher_id: int | None = None
+    co_teacher_ids: tuple[int, ...] = ()
     room_id: int | None = None
     memo: str | None = None
     swap_pair_id: object | None = None
