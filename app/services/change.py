@@ -5,11 +5,21 @@ import uuid
 from collections.abc import Callable, Iterable
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.models.tables import Change, ChangeLog, ChangeScope, ChangeType, WriteSource
+from app.models.tables import (
+    BaseSlot,
+    Change,
+    ChangeLog,
+    ChangeScope,
+    ChangeType,
+    GroupParent,
+    SlotGroup,
+    SlotTeacher,
+    WriteSource,
+)
 from app.schemas.change import (
     ChangeBatchRead,
     ChangeCreate,
@@ -88,12 +98,39 @@ def _aware(at: dt.datetime) -> dt.datetime:
     return at if at.tzinfo else at.replace(tzinfo=ZoneInfo(get_settings().tz))
 
 
+def _affects(group_ids: set[int]) -> ColumnElement[bool]:
+    """그 그룹들의 시간표에 걸릴 수 있는 변경: 전교, 그 그룹(과 소속 반), 그 그룹을 맡은 교사."""
+    parents = select(GroupParent.parent_group_id).where(GroupParent.group_id.in_(group_ids))
+    teaches = (
+        select(BaseSlot.id)
+        .join(SlotGroup, SlotGroup.slot_id == BaseSlot.id)
+        .join(SlotTeacher, SlotTeacher.slot_id == BaseSlot.id)
+        .where(
+            SlotGroup.group_id.in_(group_ids),
+            SlotTeacher.teacher_id == Change.teacher_id,
+            BaseSlot.weekday == func.extract("isodow", Change.date),
+            BaseSlot.effective_from <= Change.date,
+            BaseSlot.effective_to.is_(None) | (BaseSlot.effective_to >= Change.date),
+            Change.period_number.is_(None) | (BaseSlot.period_number == Change.period_number),
+        )
+    )
+    return or_(
+        Change.scope == ChangeScope.all,
+        and_(
+            Change.scope == ChangeScope.group,
+            Change.group_id.in_(group_ids) | Change.group_id.in_(parents),
+        ),
+        and_(Change.scope == ChangeScope.teacher, teaches.exists()),
+    )
+
+
 def list_changes(
     db: Session,
     *,
     date_from: dt.date | None = None,
     date_to: dt.date | None = None,
     group_id: int | None = None,
+    groups: Iterable[int] = (),
     teacher_id: int | None = None,
     type: ChangeType | None = None,
     since: dt.datetime | None = None,
@@ -105,6 +142,8 @@ def list_changes(
         q = q.where(Change.date <= date_to)
     if group_id is not None:
         q = q.where(Change.group_id == group_id)
+    if groups := set(groups):
+        q = q.where(_affects(groups))
     if teacher_id is not None:
         q = q.where(Change.teacher_id == teacher_id)
     if type is not None:

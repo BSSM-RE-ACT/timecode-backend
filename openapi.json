@@ -769,6 +769,25 @@
             }
           },
           {
+            "name": "groups",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{1,9}(,\\d{1,9}){0,49}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "그룹 id를 쉼표로 (예: 1,12). 그 그룹들의 시간표에 걸리는 변경만 (전교·교사 단위 포함). 미확인 변경 배지용",
+              "title": "Groups"
+            },
+            "description": "그룹 id를 쉼표로 (예: 1,12). 그 그룹들의 시간표에 걸리는 변경만 (전교·교사 단위 포함). 미확인 변경 배지용"
+          },
+          {
             "name": "teacher_id",
             "in": "query",
             "required": false,
@@ -3171,6 +3190,139 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/timetable/compare/pair": {
+      "get": {
+        "tags": [
+          "timetable"
+        ],
+        "summary": "Compare Pair",
+        "description": "두 대상(반·선생님·교실) 또는 두 주의 시간표를 나란히. 비로그인 조회 가능 (이름 가림).",
+        "operationId": "compare_pair_api_timetable_compare_pair_get",
+        "parameters": [
+          {
+            "name": "target",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "groups",
+                "teachers",
+                "rooms"
+              ],
+              "type": "string",
+              "description": "견줄 대상의 종류. 양쪽이 같다",
+              "title": "Target"
+            },
+            "description": "견줄 대상의 종류. 양쪽이 같다"
+          },
+          {
+            "name": "left_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Left Id"
+            }
+          },
+          {
+            "name": "left_week",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "그 주 월요일. 비면 이번 주",
+              "title": "Left Week"
+            },
+            "description": "그 주 월요일. 비면 이번 주"
+          },
+          {
+            "name": "right_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "비면 left_id와 같은 대상",
+              "title": "Right Id"
+            },
+            "description": "비면 left_id와 같은 대상"
+          },
+          {
+            "name": "right_week",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "비면 left_week와 같은 주",
+              "title": "Right Week"
+            },
+            "description": "비면 left_week와 같은 주"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimetableCompare"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "조회 대상 없음"
+          },
+          "429": {
+            "description": "비로그인 조회 한도 초과",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "요청 제한 저장소 사용 불가"
           },
           "422": {
             "description": "Validation Error",
@@ -6257,6 +6409,25 @@
         "title": "SheetRow",
         "description": "기본시간표 양식의 한 줄"
       },
+      "SlotPosition": {
+        "properties": {
+          "weekday": {
+            "type": "integer",
+            "title": "Weekday",
+            "description": "1=월 ~ 7=일"
+          },
+          "period_number": {
+            "type": "integer",
+            "title": "Period Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "weekday",
+          "period_number"
+        ],
+        "title": "SlotPosition"
+      },
       "Subscription": {
         "properties": {
           "push_token": {
@@ -6458,6 +6629,32 @@
           "changed"
         ],
         "title": "TimetableCell"
+      },
+      "TimetableCompare": {
+        "properties": {
+          "left": {
+            "$ref": "#/components/schemas/TimetableRead"
+          },
+          "right": {
+            "$ref": "#/components/schemas/TimetableRead"
+          },
+          "different": {
+            "items": {
+              "$ref": "#/components/schemas/SlotPosition"
+            },
+            "type": "array",
+            "title": "Different",
+            "description": "내용이 다른 칸. 대상이 서로 다르면 교실과 대상 자신은 빼고 견준다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "left",
+          "right",
+          "different"
+        ],
+        "title": "TimetableCompare",
+        "description": "두 시간표를 나란히. 주가 달라도 요일·교시가 같은 칸끼리 견준다."
       },
       "TimetableDay": {
         "properties": {

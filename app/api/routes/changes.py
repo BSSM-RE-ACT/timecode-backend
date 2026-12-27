@@ -37,6 +37,14 @@ def list_changes(
     date_from: dt.date | None = None,
     date_to: dt.date | None = None,
     group_id: int | None = None,
+    groups: Annotated[
+        str | None,
+        Query(
+            description="그룹 id를 쉼표로 (예: 1,12). 그 그룹들의 시간표에 걸리는 변경만 "
+            "(전교·교사 단위 포함). 미확인 변경 배지용",
+            pattern=r"^\d{1,9}(,\d{1,9}){0,49}$",
+        ),
+    ] = None,
     teacher_id: int | None = None,
     type: ChangeType | None = None,
     since: Annotated[
@@ -50,6 +58,7 @@ def list_changes(
         date_from=date_from,
         date_to=date_to,
         group_id=group_id,
+        groups=map(int, groups.split(",")) if groups else (),
         teacher_id=teacher_id,
         type=type,
         since=since,
