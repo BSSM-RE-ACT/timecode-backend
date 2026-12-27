@@ -7,9 +7,9 @@ from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import select
 
 from app.api.deps import DbDep, ViewerDep
-from app.core.config import get_settings
+from app.core.periods import LAST_PERIOD
 from app.core.rate_limit import limit_anonymous
-from app.models.tables import Group, Room, Teacher
+from app.models.tables import Group, GroupType, Room, Teacher
 from app.schemas.target import GroupItem, PeriodItem, RoomItem, TeacherItem
 from app.services.timetable_read import mask_teacher, read_periods
 
@@ -39,9 +39,14 @@ router = APIRouter(
 
 @router.get("/groups", dependencies=[Depends(viewer_logged_in)])
 def groups(db: DbDep) -> list[GroupItem]:
+    """반과 분반. 방과후 강좌는 GET /afterschool/courses에서 고른다."""
     return [
         GroupItem(id=g.id, name=g.name, code=g.code, type=g.type, grade=g.grade)
-        for g in db.scalars(select(Group).order_by(Group.grade, Group.code))
+        for g in db.scalars(
+            select(Group)
+            .where(Group.type != GroupType.afterschool)
+            .order_by(Group.grade, Group.code)
+        )
     ]
 
 
@@ -67,5 +72,5 @@ def rooms(db: DbDep) -> list[RoomItem]:
 def periods(db: DbDep, date: dt.date) -> list[PeriodItem]:
     return [
         PeriodItem(number=p.number, start_time=p.start_time, end_time=p.end_time)
-        for p in read_periods(db, date, max_period=get_settings().max_period)
+        for p in read_periods(db, date, last_period=LAST_PERIOD)
     ]
