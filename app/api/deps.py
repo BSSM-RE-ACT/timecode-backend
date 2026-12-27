@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.routes.auth import ACCESS_COOKIE, request_cookie
 from app.core.db import get_db
+from app.core.rate_limit import limit_anonymous
 from app.core.security import CurrentUser, get_admin_user, get_current_user, require_role
 from app.services.common import InvalidError
 
@@ -32,6 +33,15 @@ def get_viewer(request: Request) -> CurrentUser | None:
 
 
 ViewerDep = Annotated[CurrentUser | None, Depends(get_viewer)]
+
+
+def limit_public(request: Request, viewer: ViewerDep) -> None:
+    """누구나 볼 수 있는 변경·기본 시간표 목록. 비로그인만 요청 수를 제한한다."""
+    if viewer is None:
+        limit_anonymous(request, "changes")
+
+
+PUBLIC_LIMIT = [Depends(limit_public)]
 
 MAX_DAYS = 62
 MAX_TERM_DAYS = 200  # 한 학기를 통째로 볼 수 있게

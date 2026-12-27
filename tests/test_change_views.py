@@ -355,3 +355,23 @@ def test_read_shows_cancelled_but_not_moved(client: TestClient, slots: SimpleNam
     # 옮긴 뒤 그날 전체가 휴강이어도 옮기기 전 자리는 나오지 않는다
     post(client, type="cancel", period=None)
     assert cells(f"groups/{slots.g1.id}") == [(1, "cancelled"), (4, "cancelled")]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/changes",
+        "/api/changes/deleted?since=2099-04-01T00:00:00",
+        "/api/changes/1",
+        "/api/base-slots",
+        "/api/base-slots/1",
+        "/api/timetable/compare?date_from=2099-04-06",
+    ],
+)
+def test_anonymous_limit(client: TestClient, monkeypatch: pytest.MonkeyPatch, path: str) -> None:
+    """비로그인 조회만 요청 수를 제한한다."""
+    over = rate_limit.get_settings().rate_limit_ip_per_min + 1
+    monkeypatch.setattr(rate_limit.redis_client, "eval", lambda *_: (over, 60_000))
+    assert client.get(path).status_code in (200, 404)
+    monkeypatch.setitem(app.dependency_overrides, get_viewer, lambda: None)
+    assert client.get(path).status_code == 429

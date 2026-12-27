@@ -44,7 +44,8 @@ amd64 리눅스 서버 기준. 시작하기 전에 두 레포의 Actions › Dep
    ```
 7. **확인**
    - `./deploy.sh compose ps` 에서 전부 Up, `api`·`web`·`db`·`redis`는 healthy
-   - `curl https://timecode.bssm.dev/api/health/deep` → `{"api":"ok","db":"ok","redis":"ok"}`
+   - `curl https://timecode.bssm.dev/api/health` → `{"status":"ok"}`
+   - 최고 관리자로 로그인해 관리자 웹 운영 › 서버 상태에서 DB·Redis·터널이 모두 정상 (`/api/health/deep`은 최고 관리자만 볼 수 있다)
    - 브라우저로 timecode.bssm.dev, timecode-admin.bssm.dev 열기
 
 여기까지면 서비스가 뜬다. 아래는 자동 배포를 켤 때만 필요하다.
@@ -66,6 +67,7 @@ cd /srv/timecode
 ./deploy.sh compose run --rm backup once
 ./deploy.sh api latest
 ./deploy.sh web latest
+./deploy.sh compose up -d --force-recreate backup    # backup.sh 가 바뀌었을 수 있다
 ```
 
 되돌릴 때를 위해 `latest` 대신 커밋 sha 를 쓰면 어떤 버전인지 `tags.env`에 남는다. `prod.env.example`에 새로 생긴 값은 `.env`에 직접 추가한다.

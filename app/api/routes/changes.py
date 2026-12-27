@@ -3,7 +3,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, status
 
-from app.api.deps import DbDep, EditorDep, ViewerDep
+from app.api.deps import PUBLIC_LIMIT, DbDep, EditorDep, ViewerDep
 from app.models.tables import ChangeType
 from app.schemas.change import (
     CellRef,
@@ -34,7 +34,7 @@ def _hide_memo(change: ChangeRead) -> ChangeRead:
     return change.model_copy(update={"memo": None})
 
 
-@router.get("", response_model=list[ChangeRead])
+@router.get("", response_model=list[ChangeRead], dependencies=PUBLIC_LIMIT)
 def list_changes(
     db: DbDep,
     viewer: ViewerDep,
@@ -70,7 +70,7 @@ def list_changes(
     return changes if viewer else [_hide_memo(c) for c in changes]
 
 
-@router.get("/deleted")
+@router.get("/deleted", dependencies=PUBLIC_LIMIT)
 def list_deleted(
     db: DbDep,
     since: Annotated[
@@ -89,7 +89,7 @@ def swap_candidates(
     return swaps.find_candidates(db, cell)
 
 
-@router.get("/{change_id}", response_model=ChangeRead)
+@router.get("/{change_id}", response_model=ChangeRead, dependencies=PUBLIC_LIMIT)
 def get_change(change_id: int, db: DbDep, viewer: ViewerDep) -> ChangeRead:
     change = service.get_change(db, change_id)
     return change if viewer else _hide_memo(change)
