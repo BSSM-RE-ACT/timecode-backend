@@ -1445,6 +1445,1594 @@
         }
       }
     },
+    "/api/admin/terms": {
+      "get": {
+        "tags": [
+          "master"
+        ],
+        "summary": "List Items",
+        "operationId": "list_items_api_admin_terms_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TermRead"
+                  },
+                  "type": "array",
+                  "title": "Response List Items Api Admin Terms Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Create Item",
+        "operationId": "create_item_api_admin_terms_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TermWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TermRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/terms/{key}": {
+      "patch": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Update Item",
+        "operationId": "update_item_api_admin_terms__key__patch",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TermPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TermRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Delete Item",
+        "operationId": "delete_item_api_admin_terms__key__delete",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/period-sets": {
+      "get": {
+        "tags": [
+          "master"
+        ],
+        "summary": "List Items",
+        "operationId": "list_items_api_admin_period_sets_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PeriodSetRead"
+                  },
+                  "type": "array",
+                  "title": "Response List Items Api Admin Period Sets Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Create Item",
+        "operationId": "create_item_api_admin_period_sets_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeriodSetWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodSetRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/period-sets/{key}": {
+      "patch": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Update Item",
+        "operationId": "update_item_api_admin_period_sets__key__patch",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeriodSetPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodSetRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Delete Item",
+        "operationId": "delete_item_api_admin_period_sets__key__delete",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/day-schedules": {
+      "get": {
+        "tags": [
+          "master"
+        ],
+        "summary": "List Items",
+        "operationId": "list_items_api_admin_day_schedules_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DayScheduleRead"
+                  },
+                  "type": "array",
+                  "title": "Response List Items Api Admin Day Schedules Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Create Item",
+        "operationId": "create_item_api_admin_day_schedules_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DayScheduleWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayScheduleRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/day-schedules/{key}": {
+      "patch": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Update Item",
+        "operationId": "update_item_api_admin_day_schedules__key__patch",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DaySchedulePatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayScheduleRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Delete Item",
+        "operationId": "delete_item_api_admin_day_schedules__key__delete",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/holidays": {
+      "get": {
+        "tags": [
+          "master"
+        ],
+        "summary": "List Items",
+        "operationId": "list_items_api_admin_holidays_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HolidayRead"
+                  },
+                  "type": "array",
+                  "title": "Response List Items Api Admin Holidays Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Create Item",
+        "operationId": "create_item_api_admin_holidays_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HolidayWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HolidayRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/holidays/{key}": {
+      "patch": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Update Item",
+        "operationId": "update_item_api_admin_holidays__key__patch",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HolidayPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HolidayRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Delete Item",
+        "operationId": "delete_item_api_admin_holidays__key__delete",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/teachers": {
+      "get": {
+        "tags": [
+          "master"
+        ],
+        "summary": "List Items",
+        "operationId": "list_items_api_admin_teachers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TeacherRead"
+                  },
+                  "type": "array",
+                  "title": "Response List Items Api Admin Teachers Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Create Item",
+        "operationId": "create_item_api_admin_teachers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeacherWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeacherRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/teachers/{key}": {
+      "patch": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Update Item",
+        "operationId": "update_item_api_admin_teachers__key__patch",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeacherPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeacherRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Delete Item",
+        "operationId": "delete_item_api_admin_teachers__key__delete",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/rooms": {
+      "get": {
+        "tags": [
+          "master"
+        ],
+        "summary": "List Items",
+        "operationId": "list_items_api_admin_rooms_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RoomRead"
+                  },
+                  "type": "array",
+                  "title": "Response List Items Api Admin Rooms Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Create Item",
+        "operationId": "create_item_api_admin_rooms_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/rooms/{key}": {
+      "patch": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Update Item",
+        "operationId": "update_item_api_admin_rooms__key__patch",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Delete Item",
+        "operationId": "delete_item_api_admin_rooms__key__delete",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/subjects": {
+      "get": {
+        "tags": [
+          "master"
+        ],
+        "summary": "List Items",
+        "operationId": "list_items_api_admin_subjects_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SubjectRead"
+                  },
+                  "type": "array",
+                  "title": "Response List Items Api Admin Subjects Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Create Item",
+        "operationId": "create_item_api_admin_subjects_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubjectWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubjectRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/subjects/{key}": {
+      "patch": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Update Item",
+        "operationId": "update_item_api_admin_subjects__key__patch",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubjectPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubjectRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Delete Item",
+        "operationId": "delete_item_api_admin_subjects__key__delete",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/groups": {
+      "get": {
+        "tags": [
+          "master"
+        ],
+        "summary": "List Items",
+        "operationId": "list_items_api_admin_groups_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GroupRead"
+                  },
+                  "type": "array",
+                  "title": "Response List Items Api Admin Groups Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Create Item",
+        "operationId": "create_item_api_admin_groups_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/groups/{key}": {
+      "patch": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Update Item",
+        "operationId": "update_item_api_admin_groups__key__patch",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Delete Item",
+        "operationId": "delete_item_api_admin_groups__key__delete",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/roster": {
+      "get": {
+        "tags": [
+          "master"
+        ],
+        "summary": "List Items",
+        "operationId": "list_items_api_admin_roster_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RosterRead"
+                  },
+                  "type": "array",
+                  "title": "Response List Items Api Admin Roster Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Create Item",
+        "operationId": "create_item_api_admin_roster_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RosterWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RosterRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/roster/{key}": {
+      "patch": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Update Item",
+        "operationId": "update_item_api_admin_roster__key__patch",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RosterPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RosterRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Delete Item",
+        "operationId": "delete_item_api_admin_roster__key__delete",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/afterschool/courses": {
       "post": {
         "tags": [
@@ -3292,6 +4880,128 @@
         }
       }
     },
+    "/api/admin/ops/metrics": {
+      "get": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "Read Metrics",
+        "description": "비면 오늘. 35일까지 보관한다.",
+        "operationId": "read_metrics_api_admin_ops_metrics_get",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "한국 날짜. 이날부터",
+              "title": "From"
+            },
+            "description": "한국 날짜. 이날부터"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "한국 날짜. 이날까지",
+              "title": "To"
+            },
+            "description": "한국 날짜. 이날까지"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Metrics"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/ops/errors": {
+      "get": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "Errors",
+        "description": "최근 서버 에러. 자세한 내용은 Sentry에서 본다.",
+        "operationId": "errors_api_admin_ops_errors_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorView"
+                  },
+                  "title": "Response Errors Api Admin Ops Errors Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/ops/backups": {
       "get": {
         "tags": [
@@ -3335,6 +5045,69 @@
                     "$ref": "#/components/schemas/Backup"
                   },
                   "title": "Response Backups Api Admin Ops Backups Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "Run Backup",
+        "description": "백업 컨테이너가 10초쯤 안에 시작한다. 진행 상태는 목록에서 본다.",
+        "operationId": "run_backup_api_admin_ops_backups_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/ops/backups/{backup_id}/restore-test": {
+      "post": {
+        "tags": [
+          "operations"
+        ],
+        "summary": "Run Restore Test",
+        "description": "임시 DB에 복구해 보고 지운다. 운영 DB는 건드리지 않는다.",
+        "operationId": "run_restore_test_api_admin_ops_backups__backup_id__restore_test_post",
+        "parameters": [
+          {
+            "name": "backup_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Backup Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
                 }
               }
             }
@@ -4885,7 +6658,8 @@
           },
           "status": {
             "type": "string",
-            "title": "Status"
+            "title": "Status",
+            "description": "running·success·failed"
           },
           "size": {
             "anyOf": [
@@ -6668,6 +8442,69 @@
         ],
         "title": "CourseWrite"
       },
+      "DaySchedulePatch": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+          },
+          "period_set_id": {
+            "type": "integer",
+            "title": "Period Set Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "period_set_id"
+        ],
+        "title": "DaySchedulePatch"
+      },
+      "DayScheduleRead": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "period_set_id": {
+            "type": "integer",
+            "title": "Period Set Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "date",
+          "period_set_id"
+        ],
+        "title": "DayScheduleRead"
+      },
+      "DayScheduleWrite": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "period_set_id": {
+            "type": "integer",
+            "title": "Period Set Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "period_set_id"
+        ],
+        "title": "DayScheduleWrite"
+      },
       "Device": {
         "properties": {
           "push_token": {
@@ -6752,6 +8589,35 @@
           "swap"
         ],
         "title": "DraftSwap"
+      },
+      "ErrorView": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "path",
+          "message"
+        ],
+        "title": "ErrorView"
       },
       "FreeRoom": {
         "properties": {
@@ -6957,6 +8823,142 @@
         ],
         "title": "GroupItem"
       },
+      "GroupPatch": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "class",
+                  "major",
+                  "elective"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          },
+          "grade": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grade"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "home_room_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Room Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "GroupPatch"
+      },
+      "GroupRead": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "class",
+              "major",
+              "elective"
+            ],
+            "title": "Type"
+          },
+          "grade": {
+            "type": "integer",
+            "title": "Grade"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "home_room_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Room Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "id",
+          "code",
+          "type",
+          "grade",
+          "name",
+          "home_room_id"
+        ],
+        "title": "GroupRead"
+      },
       "GroupType": {
         "type": "string",
         "enum": [
@@ -6966,6 +8968,56 @@
           "afterschool"
         ],
         "title": "GroupType"
+      },
+      "GroupWrite": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Code"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "class",
+              "major",
+              "elective"
+            ],
+            "title": "Type",
+            "default": "class"
+          },
+          "grade": {
+            "type": "integer",
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Grade"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "home_room_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Room Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "grade",
+          "name"
+        ],
+        "title": "GroupWrite"
       },
       "HTTPValidationError": {
         "properties": {
@@ -6979,6 +9031,91 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HolidayPatch": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "name"
+        ],
+        "title": "HolidayPatch"
+      },
+      "HolidayRead": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "date",
+          "name"
+        ],
+        "title": "HolidayRead"
+      },
+      "HolidayWrite": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "name"
+        ],
+        "title": "HolidayWrite"
+      },
+      "HourCount": {
+        "properties": {
+          "hour": {
+            "type": "integer",
+            "title": "Hour"
+          },
+          "requests": {
+            "type": "integer",
+            "title": "Requests"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hour",
+          "requests"
+        ],
+        "title": "HourCount"
       },
       "HoursRead": {
         "properties": {
@@ -7689,6 +9826,40 @@
         ],
         "title": "Maintenance"
       },
+      "Metrics": {
+        "properties": {
+          "requests": {
+            "type": "integer",
+            "title": "Requests"
+          },
+          "errors": {
+            "type": "integer",
+            "title": "Errors",
+            "description": "5xx 응답. 점검 모드로 막은 요청은 빼고 센다"
+          },
+          "rate_limited": {
+            "type": "integer",
+            "title": "Rate Limited",
+            "description": "요청 제한(429)으로 막은 수"
+          },
+          "hourly": {
+            "items": {
+              "$ref": "#/components/schemas/HourCount"
+            },
+            "type": "array",
+            "title": "Hourly",
+            "description": "시간대별 합계. 아직 지나지 않은 시간은 없다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requests",
+          "errors",
+          "rate_limited",
+          "hourly"
+        ],
+        "title": "Metrics"
+      },
       "NamedItem": {
         "properties": {
           "id": {
@@ -7757,6 +9928,168 @@
           "end_time"
         ],
         "title": "PeriodItem"
+      },
+      "PeriodSetPatch": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "periods": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PeriodTime-Input"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Periods",
+            "description": "보내면 통째로 교체"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "PeriodSetPatch"
+      },
+      "PeriodSetRead": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "term_id": {
+            "type": "integer",
+            "title": "Term Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodTime-Output"
+            },
+            "type": "array",
+            "title": "Periods"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "id",
+          "term_id",
+          "name",
+          "periods"
+        ],
+        "title": "PeriodSetRead"
+      },
+      "PeriodSetWrite": {
+        "properties": {
+          "term_id": {
+            "type": "integer",
+            "title": "Term Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "periods": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodTime-Input"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Periods"
+          }
+        },
+        "type": "object",
+        "required": [
+          "term_id",
+          "name",
+          "periods"
+        ],
+        "title": "PeriodSetWrite"
+      },
+      "PeriodTime-Input": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "maximum": 11.0,
+            "minimum": 1.0,
+            "title": "Number",
+            "description": "정규 1~7교시, 방과후 8~11교시"
+          },
+          "start_time": {
+            "type": "string",
+            "format": "time",
+            "title": "Start Time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "time",
+            "title": "End Time"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "start_time",
+          "end_time"
+        ],
+        "title": "PeriodTime"
+      },
+      "PeriodTime-Output": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "maximum": 11.0,
+            "minimum": 1.0,
+            "title": "Number",
+            "description": "정규 1~7교시, 방과후 8~11교시"
+          },
+          "start_time": {
+            "type": "string",
+            "title": "Start Time"
+          },
+          "end_time": {
+            "type": "string",
+            "title": "End Time"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "start_time",
+          "end_time"
+        ],
+        "title": "PeriodTime"
       },
       "PushLogView": {
         "properties": {
@@ -7886,6 +10219,93 @@
         ],
         "title": "RoomItem"
       },
+      "RoomPatch": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "is_special": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Special"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "RoomPatch"
+      },
+      "RoomRead": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "is_special": {
+            "type": "boolean",
+            "title": "Is Special"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "id",
+          "name",
+          "is_special"
+        ],
+        "title": "RoomRead"
+      },
+      "RoomWrite": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "is_special": {
+            "type": "boolean",
+            "title": "Is Special",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "RoomWrite"
+      },
       "RosterKind": {
         "type": "string",
         "enum": [
@@ -7893,6 +10313,128 @@
           "staff"
         ],
         "title": "RosterKind"
+      },
+      "RosterPatch": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 254,
+                "pattern": "^[^\\s@]+@[^\\s@]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RosterKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "RosterPatch"
+      },
+      "RosterRead": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RosterKind"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id",
+            "description": "로그인한 적이 있으면 연결된 사용자"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "id",
+          "email",
+          "name",
+          "kind",
+          "user_id"
+        ],
+        "title": "RosterRead"
+      },
+      "RosterWrite": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "pattern": "^[^\\s@]+@[^\\s@]+$",
+            "title": "Email"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RosterKind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "name",
+          "kind"
+        ],
+        "title": "RosterWrite"
       },
       "SessionRead": {
         "properties": {
@@ -8156,6 +10698,66 @@
           "period_number"
         ],
         "title": "SlotPosition"
+      },
+      "SubjectPatch": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "name"
+        ],
+        "title": "SubjectPatch"
+      },
+      "SubjectRead": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "id",
+          "name"
+        ],
+        "title": "SubjectRead"
+      },
+      "SubjectWrite": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SubjectWrite"
       },
       "Subscription": {
         "properties": {
@@ -8449,6 +11051,268 @@
           "subjects"
         ],
         "title": "TeacherItem"
+      },
+      "TeacherPatch": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "roster_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roster Id"
+          },
+          "subjects": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 50,
+                  "minLength": 1
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subjects"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "TeacherPatch"
+      },
+      "TeacherRead": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "roster_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roster Id"
+          },
+          "subjects": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subjects"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "id",
+          "name",
+          "roster_id",
+          "subjects"
+        ],
+        "title": "TeacherRead"
+      },
+      "TeacherWrite": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "roster_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roster Id",
+            "description": "연결해야 로그인한 교사가 자기 수업을 본다"
+          },
+          "subjects": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 50,
+                  "minLength": 1
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subjects"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "TeacherWrite"
+      },
+      "TermPatch": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "TermPatch"
+      },
+      "TermRead": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "id",
+          "code",
+          "start_date",
+          "end_date"
+        ],
+        "title": "TermRead"
+      },
+      "TermWrite": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^\\d{4}-[12]$",
+            "title": "Code",
+            "examples": [
+              "2027-1"
+            ]
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "start_date",
+          "end_date"
+        ],
+        "title": "TermWrite"
       },
       "TimetableCell": {
         "properties": {

@@ -24,7 +24,7 @@ from app.services.common import (
     rollback,
 )
 from app.services.guard import compare, lock_base, lock_days, reject, slot_days, split, take
-from app.services.restore import StaleError, read_all, restore, same
+from app.services.restore import DAYS, StaleError, read_all, restore, same
 from app.services.workbook_import import lock_tables
 
 ENTITIES = ("change", "base_slot", "slot_lock", "holiday", "day_schedule")
@@ -170,7 +170,9 @@ def _revertible(db: Session, logs: Sequence[ChangeLog]) -> set[int]:
 def _lock_for(db: Session, logs: Sequence[ChangeLog]) -> set[dt.date]:
     """등록할 때와 같은 자물쇠를 잡고, 겹침을 확인할 날짜를 돌려준다."""
     snapshots = [(log.entity, x) for log in logs for x in (log.before, log.after) if x]
-    days = {dt.date.fromisoformat(x["date"]) for entity, x in snapshots if entity == "change"}
+    days = {
+        dt.date.fromisoformat(x["date"]) for entity, x in snapshots if entity in ("change", *DAYS)
+    }
     if any(log.entity != "change" for log in logs):
         lock_base(db)
     lock_days(db, days)

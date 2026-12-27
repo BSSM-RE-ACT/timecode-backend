@@ -86,6 +86,7 @@ DB 스키마가 바뀐 버전은 이미지만 롤백하면 안 맞을 수 있다
 ## 백업
 
 - 매일 03:00(KST) `backups/`에 덤프, 14일 보관. 결과는 `backup_runs` 테이블에 남는다.
+- 관리자 운영 탭의 **지금 백업**·**복구 테스트** 버튼은 `backup` 컨테이너가 10초마다 확인해 처리한다. 2분 안에 시작하지 못하면 화면에 실패로 나오니 `./deploy.sh compose logs backup`을 본다. `backup.sh`가 바뀐 뒤에는 `backup` 컨테이너를 다시 만들어야 한다(`./deploy.sh compose up -d --force-recreate backup`).
 - **서버 밖 백업**: `.env` 아래쪽 `COMPOSE_PROFILES=offsite` 묶음의 주석을 풀고 채운 뒤 `./deploy.sh up`. 한 시간마다 새 덤프를 복사하고 30일 보관한다. 덤프에 교직원 이름·이메일이 들어 있으니 **비공개 버킷**만 쓴다. 확인은 `./deploy.sh compose run --rm backup-offsite once`.
 
 ## 점검 페이지
