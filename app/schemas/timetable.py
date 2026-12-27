@@ -1,6 +1,6 @@
 import datetime as dt
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.services.overlay import CellStatus
 
@@ -26,6 +26,7 @@ class TimetableCell(Lesson):
 
 class TimetableDay(BaseModel):
     date: dt.date
+    holiday: str | None = Field(None, description="공휴일·방학이면 그 이름. 이때 cells는 비어 있다")
     cells: list[TimetableCell]
 
 

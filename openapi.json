@@ -11602,6 +11602,18 @@
             "format": "date",
             "title": "Date"
           },
+          "holiday": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holiday",
+            "description": "공휴일·방학이면 그 이름. 이때 cells는 비어 있다"
+          },
           "cells": {
             "items": {
               "$ref": "#/components/schemas/TimetableCell"

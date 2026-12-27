@@ -91,9 +91,9 @@ class Schedule:
         return cell.group_id == group_id or group_id in self.parents.get(cell.group_id, ())
 
 
-def days_off(db: Session, start: dt.date, end: dt.date) -> set[dt.date]:
-    """기간 안의 공휴일과 방학."""
-    off = set(db.scalars(select(Holiday.date).where(Holiday.date.between(start, end))))
+def days_off(db: Session, start: dt.date, end: dt.date) -> dict[dt.date, str]:
+    """기간 안의 공휴일과 방학 → 이름. 방학 중의 공휴일은 공휴일 이름을 쓴다."""
+    off: dict[dt.date, str] = {}
     vacations = db.scalars(
         select(AcademicEvent).where(
             AcademicEvent.kind == EventKind.vacation,
@@ -102,7 +102,9 @@ def days_off(db: Session, start: dt.date, end: dt.date) -> set[dt.date]:
         )
     )
     for v in vacations:
-        off.update(days_between(max(start, v.start_date), min(end, v.end_date)))
+        off |= dict.fromkeys(days_between(max(start, v.start_date), min(end, v.end_date)), v.title)
+    holidays = select(Holiday.date, Holiday.name).where(Holiday.date.between(start, end))
+    off |= {day: name for day, name in db.execute(holidays)}
     return off
 
 
