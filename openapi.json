@@ -758,6 +758,58 @@
         }
       }
     },
+    "/api/base-slots/plan": {
+      "post": {
+        "tags": [
+          "base-slots"
+        ],
+        "summary": "Save Plan",
+        "description": "새 학기 시간표를 한 번에 저장한다. 고른 학급의 정규 수업만 바뀌고 방과후는 그대로다.",
+        "operationId": "save_plan_api_base_slots_plan_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanSaved"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "시간표 충돌 또는 동시 수정",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/changes": {
       "get": {
         "tags": [
@@ -10306,6 +10358,137 @@
         ],
         "title": "PeriodTime"
       },
+      "PlanLesson": {
+        "properties": {
+          "weekday": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Weekday",
+            "description": "1=월 ~ 5=금"
+          },
+          "period_number": {
+            "type": "integer",
+            "maximum": 7.0,
+            "minimum": 1.0,
+            "title": "Period Number",
+            "description": "정규 교시"
+          },
+          "subject_id": {
+            "type": "integer",
+            "title": "Subject Id"
+          },
+          "room_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Id",
+            "description": "비면 그룹 홈교실"
+          },
+          "group_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Group Ids"
+          },
+          "teacher_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Teacher Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "weekday",
+          "period_number",
+          "subject_id",
+          "group_ids"
+        ],
+        "title": "PlanLesson",
+        "description": "새로 짠 시간표의 한 칸. 이어지는 수업도 교시마다 하나씩 보낸다."
+      },
+      "PlanSaved": {
+        "properties": {
+          "batch_id": {
+            "type": "integer",
+            "title": "Batch Id",
+            "description": "업로드처럼 이력에서 한 번에 되돌릴 수 있다"
+          },
+          "created": {
+            "type": "integer",
+            "title": "Created"
+          },
+          "replaced": {
+            "type": "integer",
+            "title": "Replaced"
+          }
+        },
+        "type": "object",
+        "required": [
+          "batch_id",
+          "created",
+          "replaced"
+        ],
+        "title": "PlanSaved"
+      },
+      "PlanWrite": {
+        "properties": {
+          "term_id": {
+            "type": "integer",
+            "title": "Term Id"
+          },
+          "effective_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Effective From"
+          },
+          "group_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Group Ids",
+            "description": "시간표를 바꿀 학급"
+          },
+          "lessons": {
+            "items": {
+              "$ref": "#/components/schemas/PlanLesson"
+            },
+            "type": "array",
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Lessons"
+          },
+          "replaces": {
+            "items": {
+              "$ref": "#/components/schemas/SlotVersion"
+            },
+            "type": "array",
+            "title": "Replaces",
+            "description": "화면에서 확인한, 이번에 없어지거나 끝나는 칸. 지금과 다르면 409"
+          }
+        },
+        "type": "object",
+        "required": [
+          "term_id",
+          "effective_from",
+          "group_ids",
+          "lessons",
+          "replaces"
+        ],
+        "title": "PlanWrite",
+        "description": "group_ids 학급의 정규 수업을 effective_from부터 lessons로 통째로 바꾼다."
+      },
       "PushLogView": {
         "properties": {
           "id": {
@@ -10913,6 +11096,26 @@
           "period_number"
         ],
         "title": "SlotPosition"
+      },
+      "SlotVersion": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version"
+        ],
+        "title": "SlotVersion"
       },
       "SubjectPatch": {
         "properties": {

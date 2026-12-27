@@ -23,7 +23,7 @@ ENTITY = "base_slot"
 _LINK_FIELDS = {"group_ids", "teacher_ids"}
 
 
-def _to_read(db: Session, slots: Sequence[BaseSlot]) -> list[BaseSlotRead]:
+def to_read(db: Session, slots: Sequence[BaseSlot]) -> list[BaseSlotRead]:
     ids = [s.id for s in slots]
     groups: dict[int, list[int]] = defaultdict(list)
     teachers: dict[int, list[int]] = defaultdict(list)
@@ -117,11 +117,11 @@ def list_slots(
         q = q.where(
             BaseSlot.id.in_(select(SlotTeacher.slot_id).where(SlotTeacher.teacher_id == teacher_id))
         )
-    return _to_read(db, db.scalars(q).all())
+    return to_read(db, db.scalars(q).all())
 
 
 def get_slot(db: Session, slot_id: int) -> BaseSlotRead:
-    return _to_read(db, [_get(db, slot_id)])[0]
+    return to_read(db, [_get(db, slot_id)])[0]
 
 
 def _save(
@@ -165,7 +165,7 @@ def _open(db: Session, slot_id: int, version: int | None) -> tuple[BaseSlot, Bas
     slot = _get(db, slot_id, lock=True)
     if version not in (None, slot.version):
         raise ConflictError("다른 사람이 먼저 수정했습니다. 새로고침 후 다시 시도하세요")
-    return slot, _to_read(db, [slot])[0]
+    return slot, to_read(db, [slot])[0]
 
 
 def create_slot(db: Session, data: BaseSlotCreate, user_id: int) -> BaseSlotRead:
@@ -181,7 +181,7 @@ def create_slot(db: Session, data: BaseSlotCreate, user_id: int) -> BaseSlotRead
         flush(db)
         _set_links(db, slot.id, data.group_ids, data.teacher_ids)
         flush(db)
-        return _to_read(db, [slot])[0]
+        return to_read(db, [slot])[0]
 
     created = _save(db, before=None, after=data, write=write, user_id=user_id)
     assert created is not None
@@ -202,7 +202,7 @@ def update_slot(db: Session, slot_id: int, data: BaseSlotUpdate, user_id: int) -
         slot.version += 1
         _set_links(db, slot.id, data.group_ids, data.teacher_ids)
         flush(db)
-        return _to_read(db, [slot])[0]
+        return to_read(db, [slot])[0]
 
     after = before.model_copy(update=values)
     updated = _save(db, before=before, after=after, write=write, user_id=user_id)
@@ -256,7 +256,7 @@ def save_slot(
         action="update" if old else "create",
         user_id=user_id,
         before=old,
-        after=_to_read(db, [slot])[0],
+        after=to_read(db, [slot])[0],
     )
 
 
