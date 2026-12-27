@@ -87,4 +87,10 @@ def test_periods_and_day_off(
 
 @pytest.mark.parametrize("url", [TEACHERS, ROOMS])
 def test_permission(teacher_client: TestClient, url: str) -> None:
-    assert teacher_client.get(url, params=DAY).status_code == 403
+    """관리자가 아닌 교직원도 볼 수 있다."""
+    assert teacher_client.get(url, params=DAY).status_code == 200
+
+
+@pytest.mark.parametrize("url", [TEACHERS, ROOMS])
+def test_anonymous_cannot_see(anon: TestClient, url: str) -> None:
+    assert anon.get(url, params=DAY).status_code == 401

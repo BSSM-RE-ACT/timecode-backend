@@ -2,7 +2,7 @@ import datetime as dt
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Query, Request
+from fastapi import Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.routes.auth import ACCESS_COOKIE, request_cookie
@@ -33,6 +33,16 @@ def get_viewer(request: Request) -> CurrentUser | None:
 
 
 ViewerDep = Annotated[CurrentUser | None, Depends(get_viewer)]
+
+
+def get_staff(viewer: ViewerDep) -> CurrentUser:
+    """로그인한 교직원 누구나 (사용자 웹·관리자 웹 세션 모두)."""
+    if viewer is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "로그인이 필요합니다")
+    return viewer
+
+
+StaffDep = Annotated[CurrentUser, Depends(get_staff)]
 
 
 def limit_public(request: Request, viewer: ViewerDep) -> None:

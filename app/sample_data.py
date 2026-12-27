@@ -24,14 +24,14 @@ SAMPLE_GROUP_CODE = "1-2"
 MAX_PERIOD = 7
 DAYS = 5
 
-PERIOD_TIMES = [  # 샘플 교시표 (실제 학교 시간과 다를 수 있음)
+PERIOD_TIMES = [  # 실제 학교 교시
     (dt.time(8, 40), dt.time(9, 30)),
     (dt.time(9, 40), dt.time(10, 30)),
     (dt.time(10, 40), dt.time(11, 30)),
     (dt.time(11, 40), dt.time(12, 30)),
-    (dt.time(13, 30), dt.time(14, 20)),
-    (dt.time(14, 30), dt.time(15, 20)),
-    (dt.time(15, 30), dt.time(16, 20)),
+    (dt.time(13, 20), dt.time(14, 10)),
+    (dt.time(14, 20), dt.time(15, 10)),
+    (dt.time(15, 20), dt.time(16, 10)),
 ]
 
 CLASSES = ["1-1", "1-2", "1-3", "1-4"]
