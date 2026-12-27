@@ -6,7 +6,7 @@ from fastapi import APIRouter, Query, status
 from app.api.deps import PUBLIC_LIMIT, DbDep, EditorDep, ViewerDep
 from app.models.tables import ChangeType
 from app.schemas.change import (
-    CellRef,
+    CandidateQuery,
     CellSwap,
     ChangeBatch,
     ChangeBatchRead,
@@ -83,10 +83,12 @@ def list_deleted(
 
 @router.get("/swap-candidates")
 def swap_candidates(
-    db: DbDep, user: EditorDep, cell: Annotated[CellRef, Query()]
+    db: DbDep,
+    user: EditorDep,
+    cell: Annotated[CandidateQuery, Query()],
 ) -> SwapCandidates:
-    """고른 수업과 같은 주, 같은 학급에서 바꿀 수 있는 칸과 2단계 연쇄 교체."""
-    return swaps.find_candidates(db, cell)
+    """같은 학급에서 고른 수업과 바꿀 수 있는 그 주의 칸과 2단계 연쇄 교체."""
+    return swaps.find_candidates(db, cell, cell.week)
 
 
 @router.get("/{change_id}", response_model=ChangeRead, dependencies=PUBLIC_LIMIT)

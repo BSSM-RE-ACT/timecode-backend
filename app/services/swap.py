@@ -224,24 +224,24 @@ def _simulate(days: Days, swaps: Sequence[tuple[Key, Key]], memo: str | None = N
 
 # ---------- 후보 찾기 ----------
 class _Finder:
-    """한 주 시간표에서 고른 칸과 바꿀 수 있는 칸을 찾는다."""
+    """한 주(week)에서 고른 칸과 바꿀 수 있는 칸을 찾는다. days에는 고른 칸의 날도 있어야 한다."""
 
-    def __init__(self, s: Schedule, monday: dt.date, source: Key):
+    def __init__(self, days: Days, week: Sequence[dt.date], source: Key):
         self.source = source
-        self.dates = days_between(monday, monday + dt.timedelta(days=4))
-        self.days: Days = {day: s for day in self.dates}
-        self.s = s
-        self.before = {day: snapshot_of(s, [day]) for day in self.dates}
+        self.days = days
+        self.before = {day: snapshot_of(s, [day]) for day, s in days.items()}
         periods = range(1, get_settings().max_period + 1)
         self.keys = [
             (day, n, source[2])
-            for day in self.dates
+            for day in week
             for n in periods
-            if not s.is_off(day) and s.has_period(day, n) and (day, n, source[2]) != source
+            if not days[day].is_off(day)
+            and days[day].has_period(day, n)
+            and (day, n, source[2]) != source
         ]
         self.busy_teachers: set[tuple[dt.date, int, int, int]] = set()
         self.busy_rooms: set[tuple[dt.date, int, int, int]] = set()
-        for day in self.dates:
+        for day, s in days.items():
             for cell in s.cells(day):
                 if cell.has_lesson:
                     at = (day, cell.period_number, cell.group_id)
@@ -252,7 +252,7 @@ class _Finder:
         self.groups = {c[2] for c in self.busy_teachers | self.busy_rooms} - {source[2]}
 
     def lesson(self, key: Key) -> Lesson | None:
-        return _lesson(self.s, _cell(self.days, key))
+        return _lesson(self.days[key[0]], _cell(self.days, key))
 
     def problem(self, swaps: Sequence[tuple[Key, Key]]) -> str | Issue | None:
         """등록할 때와 같은 검사. 문제가 없으면 None."""
@@ -289,7 +289,7 @@ class _Finder:
         """
         mine = self.lesson(self.source)
         away = {
-            key: {t for t in _teachers(mine) if is_away(self.s, key[0], key[1], t)}
+            key: {t for t in _teachers(mine) if is_away(self.days[key[0]], key[0], key[1], t)}
             for key in blocked
         }
         found = []
@@ -316,14 +316,23 @@ def _teachers(lesson: Lesson | None) -> tuple[int, ...]:
     return lesson[1] if lesson else ()
 
 
-def find_candidates(db: Session, ref: CellRef) -> SwapCandidates:
-    """고른 수업과 같은 주, 같은 학급에서 바꿀 수 있는 칸. 저장하지 않는다."""
-    monday = ref.date - dt.timedelta(days=ref.date.weekday())
+def _week_of(day: dt.date) -> list[dt.date]:
+    """그 날이 있는 주의 월~금."""
+    monday = day - dt.timedelta(days=day.weekday())
+    return days_between(monday, monday + dt.timedelta(days=4))
+
+
+def find_candidates(db: Session, ref: CellRef, week_of: dt.date | None = None) -> SwapCandidates:
+    """week_of가 있는 주(없으면 고른 수업의 주), 같은 학급에서 바꿀 수 있는 칸. 저장하지 않는다."""
     if ref.date.weekday() > 4:
         raise InvalidError("월~금요일의 수업만 고를 수 있습니다")
-    s = load_schedule(db, monday, monday + dt.timedelta(days=4))
+    week = _week_of(week_of or ref.date)
+    s = load_schedule(db, week[0], week[-1])
+    days = {day: s for day in week}
+    if ref.date not in days:
+        days[ref.date] = load_schedule(db, ref.date, ref.date)
     source = _key(ref)
-    finder = _Finder(s, monday, source)
+    finder = _Finder(days, week, source)
     cell = _cell(finder.days, source)
     if cell is None or not cell.has_lesson:
         raise InvalidError("옮길 수업이 없습니다")
@@ -341,7 +350,7 @@ def find_candidates(db: Session, ref: CellRef) -> SwapCandidates:
     named = dict(zip(issues, with_names(db, list(issues.values())), strict=True))
 
     def version(key: Key) -> str:
-        return s.version(key[0], _cell(finder.days, key))
+        return days[key[0]].version(key[0], _cell(days, key))
 
     def versioned(key: Key) -> VersionedCellRef:
         day, period, group_id = key

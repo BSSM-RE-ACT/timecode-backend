@@ -45,8 +45,12 @@ def s(seed: SimpleNamespace, db: Session) -> SimpleNamespace:
     return seed
 
 
-def find(client: TestClient, group_id: int, period: int, day: dt.date = MON) -> dict[str, Any]:
+def find(
+    client: TestClient, group_id: int, period: int, day: dt.date = MON, week: dt.date | None = None
+) -> dict[str, Any]:
     params = {"date": str(day), "period_number": period, "group_id": group_id}
+    if week:
+        params["week"] = str(week)
     res = client.get(FIND, params=params)
     assert res.status_code == 200, res.text
     return res.json()
@@ -69,6 +73,27 @@ def n_changes(db: Session) -> int:
 
 
 # ---------- 후보 찾기 ----------
+def test_targets_in_another_week(client: TestClient, db: Session, s: SimpleNamespace) -> None:
+    """다음 주를 보면 그 주의 칸만 나오고, 그날 교사 출장까지 본다. 나온 후보는 저장된다."""
+    nxt = MON + dt.timedelta(days=7)
+    away = change("cancel", 4, date=str(nxt), teacher_id=s.t1.id)
+    assert client.post(URL, json=away).status_code == 201
+    body = find(client, s.g1.id, 1, week=nxt + dt.timedelta(days=2))
+    found = by_spot(body)
+    assert len(found) == 35
+    assert {day for day, _ in found} == {str(nxt + dt.timedelta(days=i)) for i in range(5)}
+    assert at(body["source"]) == (str(MON), 1)
+    assert not found[str(nxt), 1]["ok"]  # 다음 주에도 같은 수업
+    assert not found[str(nxt), 2]["ok"]  # 이선생은 이번 주 1교시에 2반 수업이 있다
+    assert not found[str(nxt), 4]["ok"]  # 출장
+    assert (found[str(nxt), 5]["ok"], found[str(nxt), 5]["kind"]) == (True, "move")
+    chains = [c["steps"] for c in body["chains"]]
+    assert chains
+    keys = ("date", "period_number", "group_id", "version")
+    sent = [{k: {x: v[x] for x in keys} for k, v in step.items()} for step in chains[0]]
+    assert client.post(BATCH, json={"swaps": sent}).status_code == 201
+
+
 def test_targets(client: TestClient, s: SimpleNamespace) -> None:
     body = find(client, s.g1.id, 1)
     found = by_spot(body)
