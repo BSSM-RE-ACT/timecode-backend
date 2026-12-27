@@ -570,6 +570,16 @@
               }
             }
           },
+          "409": {
+            "description": "시간표 충돌 또는 동시 수정",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -629,7 +639,7 @@
           "base-slots"
         ],
         "summary": "Update Base Slot",
-        "description": "version이 현재 값과 다르면 409.",
+        "description": "version이 현재 값과 다르거나 앞으로의 시간표가 겹치면 409.",
         "operationId": "update_base_slot_api_base_slots__slot_id__patch",
         "parameters": [
           {
@@ -663,6 +673,16 @@
               }
             }
           },
+          "409": {
+            "description": "시간표 충돌 또는 동시 수정",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -680,6 +700,7 @@
           "base-slots"
         ],
         "summary": "Delete Base Slot",
+        "description": "보낸 version이 현재 값과 다르면 409.",
         "operationId": "delete_base_slot_api_base_slots__slot_id__delete",
         "parameters": [
           {
@@ -690,11 +711,39 @@
               "type": "integer",
               "title": "Slot Id"
             }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
           }
         ],
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "409": {
+            "description": "시간표 충돌 또는 동시 수정",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResponse"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -1074,6 +1123,7 @@
           "changes"
         ],
         "summary": "Delete Change",
+        "description": "묶인 짝도 함께 지운다. 지운 뒤에 시간표가 겹치거나, 보낸 version이 현재 값과 다르면 409.",
         "operationId": "delete_change_api_changes__change_id__delete",
         "parameters": [
           {
@@ -1084,11 +1134,39 @@
               "type": "integer",
               "title": "Change Id"
             }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
           }
         ],
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "409": {
+            "description": "시간표 충돌 또는 동시 수정",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResponse"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -2334,6 +2412,410 @@
               }
             },
             "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/api/admin/logs": {
+      "get": {
+        "tags": [
+          "admin history"
+        ],
+        "summary": "List Logs",
+        "description": "최신순. 엑셀 업로드로 생긴 것은 빠진다 (GET /admin/import에 묶음으로 나온다).",
+        "operationId": "list_logs_api_admin_logs_get",
+        "parameters": [
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "기록한 날짜 (한국 시간)",
+              "title": "Date From"
+            },
+            "description": "기록한 날짜 (한국 시간)"
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "entity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "change",
+                    "base_slot",
+                    "slot_lock",
+                    "holiday",
+                    "day_schedule"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entity"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/WriteSource"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LogRead"
+                  },
+                  "title": "Response List Logs Api Admin Logs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/logs/{log_id}/revert": {
+      "post": {
+        "tags": [
+          "admin history"
+        ],
+        "summary": "Revert Log",
+        "description": "이력 한 건을 되돌린다. 교체는 짝까지, 방과후 강좌는 한 번에 저장한 것까지 함께.",
+        "operationId": "revert_log_api_admin_logs__log_id__revert_post",
+        "parameters": [
+          {
+            "name": "log_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Log Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "그 뒤에 수정됐거나 시간표가 충돌",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/import": {
+      "get": {
+        "tags": [
+          "admin history"
+        ],
+        "summary": "List Imports",
+        "description": "저장까지 끝난 엑셀 업로드. 최근 100건.",
+        "operationId": "list_imports_api_admin_import_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImportBatchRead"
+                  },
+                  "type": "array",
+                  "title": "Response List Imports Api Admin Import Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/import/{batch_id}/revert": {
+      "post": {
+        "tags": [
+          "admin history"
+        ],
+        "summary": "Revert Import",
+        "description": "업로드 한 번을 통째로 되돌린다. 그 뒤에 수정된 항목이 있으면 409.",
+        "operationId": "revert_import_api_admin_import__batch_id__revert_post",
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Batch Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "그 뒤에 수정됐거나 시간표가 충돌",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/undo": {
+      "post": {
+        "tags": [
+          "admin history"
+        ],
+        "summary": "Undo",
+        "description": "내가 최근 12시간 안에 한 마지막 작업을 취소. 업로드는 실행 취소 대상이 아니다.",
+        "operationId": "undo_api_admin_undo_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "그 뒤에 수정됐거나 시간표가 충돌",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/redo": {
+      "post": {
+        "tags": [
+          "admin history"
+        ],
+        "summary": "Redo",
+        "description": "취소한 작업을 다시 실행. 그 사이 새 작업을 했으면 409.",
+        "operationId": "redo_api_admin_redo_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "그 뒤에 수정됐거나 시간표가 충돌",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/locks": {
+      "get": {
+        "tags": [
+          "admin history"
+        ],
+        "summary": "List Locks",
+        "operationId": "list_locks_api_admin_locks_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LockRead"
+                  },
+                  "type": "array",
+                  "title": "Response List Locks Api Admin Locks Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin history"
+        ],
+        "summary": "Create Lock",
+        "description": "칸 고정. 고정한 칸은 교체·변경할 수 없다.",
+        "operationId": "create_lock_api_admin_locks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LockCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LockRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/locks/{lock_id}": {
+      "delete": {
+        "tags": [
+          "admin history"
+        ],
+        "summary": "Delete Lock",
+        "operationId": "delete_lock_api_admin_locks__lock_id__delete",
+        "parameters": [
+          {
+            "name": "lock_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Lock Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -6390,6 +6872,56 @@
         ],
         "title": "HoursRead"
       },
+      "ImportBatchRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "user_name": {
+            "type": "string",
+            "title": "User Name"
+          },
+          "source": {
+            "$ref": "#/components/schemas/WriteSource"
+          },
+          "row_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Row Counts"
+          },
+          "committed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Committed At"
+          },
+          "reverted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_name",
+          "source",
+          "row_counts",
+          "committed_at",
+          "reverted_at"
+        ],
+        "title": "ImportBatchRead",
+        "description": "커밋된 엑셀 업로드 1건."
+      },
       "Issue": {
         "properties": {
           "row": {
@@ -6671,6 +7203,272 @@
           "room_id"
         ],
         "title": "LessonRead"
+      },
+      "LockCreate": {
+        "properties": {
+          "date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "weekday": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "description": "1=월 ~ 5=금"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekday"
+          },
+          "period_number": {
+            "type": "integer",
+            "maximum": 11.0,
+            "minimum": 1.0,
+            "title": "Period Number",
+            "description": "정규 1~7교시, 방과후 8~11교시"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "teacher_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teacher Id"
+          },
+          "room_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Id"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period_number"
+        ],
+        "title": "LockCreate",
+        "description": "비운 조건은 따지지 않는다. 날짜도 요일도 비우면 매일."
+      },
+      "LockRead": {
+        "properties": {
+          "date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "weekday": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "description": "1=월 ~ 5=금"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekday"
+          },
+          "period_number": {
+            "type": "integer",
+            "maximum": 11.0,
+            "minimum": 1.0,
+            "title": "Period Number",
+            "description": "정규 1~7교시, 방과후 8~11교시"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "teacher_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teacher Id"
+          },
+          "room_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Id"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "created_by": {
+            "type": "integer",
+            "title": "Created By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period_number",
+          "id",
+          "created_by"
+        ],
+        "title": "LockRead"
+      },
+      "LogRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "entity": {
+            "type": "string",
+            "title": "Entity",
+            "description": "change, base_slot, slot_lock, holiday, day_schedule"
+          },
+          "entity_id": {
+            "type": "integer",
+            "title": "Entity Id"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "user_id": {
+            "type": "integer",
+            "title": "User Id"
+          },
+          "user_name": {
+            "type": "string",
+            "title": "User Name"
+          },
+          "source": {
+            "$ref": "#/components/schemas/WriteSource"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "can_revert": {
+            "type": "boolean",
+            "title": "Can Revert",
+            "description": "이미 되돌렸거나 그 뒤에 다시 수정됐으면 false"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "entity",
+          "entity_id",
+          "action",
+          "before",
+          "after",
+          "user_id",
+          "user_name",
+          "source",
+          "created_at",
+          "can_revert"
+        ],
+        "title": "LogRead"
       },
       "LoginLogView": {
         "properties": {

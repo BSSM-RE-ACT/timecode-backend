@@ -247,5 +247,29 @@ def test_free_and_hours(client: TestClient, school: SimpleNamespace) -> None:
     assert (mine["base"], mine["actual"], mine["afterschool"]) == (0, 0, 2)
 
 
+def test_undo_and_revert(client: TestClient, school: SimpleNamespace, db: Session) -> None:
+    """강좌 저장은 과목·강좌·두 교시가 한 작업, 변경은 두 교시가 한 작업이다."""
+    made = create(client, course(school))
+    log = client.get("/api/admin/logs").json()[0]
+    cancel = {"date": str(MON), "block": 1, "group_id": made["id"], "type": "cancel"}
+    assert client.post(CHANGES, json=cancel).status_code == 201
+    assert client.post("/api/admin/undo").status_code == 204
+    assert db.scalar(select(func.count()).select_from(Change)) == 0
+
+    def exists() -> bool:
+        subject = select(Subject).where(Subject.name == "로봇 제작")
+        db.expire_all()
+        return bool(slots(db)) and db.get(Group, made["id"]) and db.scalar(subject) is not None
+
+    assert exists()
+    assert client.post("/api/admin/undo").status_code == 204
+    assert not exists() and db.get(Group, made["id"]) is None
+    assert client.post("/api/admin/redo").status_code == 204
+    assert exists() and slots(db) == [(1, 8), (1, 9)]
+
+    assert client.post(f"/api/admin/logs/{log['id']}/revert").status_code == 204
+    assert slots(db) == [] and db.get(Group, made["id"]) is None
+
+
 def test_permissions(teacher_client: TestClient, school: SimpleNamespace) -> None:
     assert teacher_client.post(COURSES, json=course(school)).status_code == 403

@@ -697,6 +697,18 @@ def apply_plan(db: Session, plan: ImportPlan, batch: ImportBatch) -> None:
         )
 
 
+def lock_tables(db: Session) -> None:
+    """업로드가 고치는 표를 다른 쓰기로부터 잠근다. 읽기는 막지 않는다."""
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(
+            text(
+                "LOCK TABLE base_slots, groups, group_parents, period_sets, periods, rooms, "
+                "rosters, slot_groups, slot_teachers, subjects, teachers, terms "
+                "IN SHARE ROW EXCLUSIVE MODE"
+            )
+        )
+
+
 def commit_upload(
     db: Session,
     upload: BinaryIO,
@@ -713,14 +725,7 @@ def commit_upload(
         raise ImportConflicts((Issue(None, None, "file_size", "XLSX는 최대 5 MiB입니다."),))
     with db.begin():
         require_writable(db)
-        if db.get_bind().dialect.name == "postgresql":
-            db.execute(
-                text(
-                    "LOCK TABLE base_slots, groups, group_parents, period_sets, periods, rooms, "
-                    "rosters, slot_groups, slot_teachers, subjects, teachers, terms "
-                    "IN SHARE ROW EXCLUSIVE MODE"
-                )
-            )
+        lock_tables(db)
         if upload_revision(db, content, term_code) != preview_revision:
             raise StalePreview
         plan = plan_upload(db, BytesIO(content), max_period, term_code, source=source)

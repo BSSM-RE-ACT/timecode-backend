@@ -267,6 +267,11 @@ def test_changes_for_groups(client: TestClient, slots: SimpleNamespace, db: Sess
     assert ids(f"{slots.g1.id}") == {everyone, g1, t1}
     assert ids(f"{slots.g2.id}") == {everyone, g2, t2}
     assert ids(f"{major.id}") == {everyone, g1}
+    # 2반 5교시를 이선생 대신 김선생이 맡게 되면, 김선생의 변경은 2반에도 걸린다
+    sub = {"subject_id": slots.math.id, "new_teacher_id": slots.t1.id}
+    moved = post(client, type="substitute", period=5, group_id=slots.g2.id, **sub)
+    assert ids(f"{slots.g2.id}") == {everyone, g2, t2, t1, moved}
+    assert client.delete(f"{URL}/{moved}").status_code == 204
     assert ids(f"{slots.g1.id},{slots.g2.id}") == {everyone, g1, g2, t1, t2}
     for bad in ("", "a", "1,", "1;2", ",".join(["1"] * 51)):
         assert client.get(URL, params={"groups": bad}).status_code == 422

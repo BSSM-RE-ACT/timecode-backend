@@ -13,6 +13,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Index,
     Integer,
     SmallInteger,
     String,
@@ -321,17 +322,23 @@ class ImportBatch(Base):
 
 
 class UndoStack(Base):
+    """관리자가 한 번에 한 일. 딸린 이력은 ChangeLog.op_id"""
+
     __tablename__ = "undo_stacks"
     id: Mapped[int] = pk()
     user_id: Mapped[int] = fk("users.id")
-    batch_id: Mapped[int]  # ChangeLog 묶음 단위
+    # 실행 취소 대상인지. 실행 취소 자체의 기록이거나 redo할 수 없게 된 작업이면 False
+    stacked: Mapped[bool] = mapped_column(Boolean, server_default="true")
     undone_at: Mapped[dt.datetime | None] = tstz()
+    created_at: Mapped[dt.datetime] = now()
 
 
 class ChangeLog(Base):
     __tablename__ = "change_logs"
+    __table_args__ = (Index("ix_change_logs_entity_entity_id", "entity", "entity_id"),)
     id: Mapped[int] = pk()
     batch_id: Mapped[int | None] = fk("import_batches.id")
+    op_id: Mapped[int | None] = fk("undo_stacks.id", index=True)
     entity: Mapped[str]
     entity_id: Mapped[int]
     action: Mapped[str]
