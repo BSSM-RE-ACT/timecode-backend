@@ -3,10 +3,17 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query, status
 
 from app.api.deps import PUBLIC_LIMIT, DbDep, EditorDep
-from app.schemas.base_slot import BaseSlotCreate, BaseSlotRead, BaseSlotUpdate
+from app.schemas.base_slot import (
+    BaseSlotCreate,
+    BaseSlotRead,
+    BaseSlotUpdate,
+    PlanSaved,
+    PlanWrite,
+)
 from app.schemas.common import Version
 from app.schemas.issue import ConflictResponse
 from app.services import base_slot as service
+from app.services import term_plan
 
 router = APIRouter(prefix="/base-slots", tags=["base-slots"])
 CONFLICT: dict[int | str, dict[str, Any]] = {
@@ -38,6 +45,14 @@ def get_base_slot(slot_id: int, db: DbDep) -> BaseSlotRead:
 )
 def create_base_slot(data: BaseSlotCreate, db: DbDep, user: EditorDep) -> BaseSlotRead:
     return service.create_slot(db, data, user.id)
+
+
+@router.post(
+    "/plan", response_model=PlanSaved, status_code=status.HTTP_201_CREATED, responses=CONFLICT
+)
+def save_plan(data: PlanWrite, db: DbDep, user: EditorDep) -> PlanSaved:
+    """새 학기 시간표를 한 번에 저장한다. 고른 학급의 정규 수업만 바뀌고 방과후는 그대로다."""
+    return term_plan.save_plan(db, data, user.id)
 
 
 @router.patch("/{slot_id}", response_model=BaseSlotRead, responses=CONFLICT)
