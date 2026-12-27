@@ -69,6 +69,7 @@ class Slot:
     teacher_ids: tuple[int, ...]
     room_id: int | None
     use_home_room: bool = False
+    effective_to: date | None = None  # 방과후 강좌만. 정규는 다음 업로드까지 이어진다
 
 
 @dataclass(frozen=True)

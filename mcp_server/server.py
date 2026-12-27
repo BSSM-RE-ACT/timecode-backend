@@ -20,7 +20,15 @@ from app.models.tables import Group, GroupType, Room, Subject, Teacher, Term, Wr
 from app.services.maintenance import MaintenanceActive
 from app.services.timetable_import import ImportConflicts
 from app.services.timetable_xlsx import DAYS, HEADERS, MAX_ROWS, SHEET
-from app.services.workbook_import import StalePreview, commit_upload, preview_upload
+from app.services.workbook_import import (
+    AFTERSCHOOL_HEADERS,
+    AFTERSCHOOL_SHEET,
+    BLOCK_NAMES,
+    GRADES,
+    StalePreview,
+    commit_upload,
+    preview_upload,
+)
 from mcp_server.tokens import authenticate
 
 mcp = FastMCP("timecode")
@@ -81,9 +89,35 @@ def references(db):
     }
 
 
-def workbook(rows, db):
-    if not isinstance(rows, list) or len(rows) > MAX_ROWS:
+def course_cells(row, refs):
+    """방과후 행. 양식에 없는 열(학생 이름 등)이 있으면 거부한다."""
+    if not isinstance(row, dict) or set(row) - set(AFTERSCHOOL_HEADERS):
         raise InvalidRows
+    grade = row.get("대상학년", "")
+    values = {k: safe(row.get(k, "")) for k in AFTERSCHOOL_HEADERS if k != "대상학년"}
+    values["대상학년"] = safe(str(grade) if type(grade) is int else grade)
+    for key in ("학기코드", "교실"):
+        if values[key] and values[key] not in refs[key]:
+            raise InvalidRows
+    if (
+        any(
+            values[k] and not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", values[k])
+            for k in ("시작일", "종료일")
+        )
+        or values["대상학년"] not in GRADES
+        or (values["요일"] and values["요일"] not in DAYS)
+        or (values["시간"] and values["시간"] not in BLOCK_NAMES)
+        or any(a.strip() not in refs["교사"] for a in values["교사"].split(",") if values["교사"])
+    ):
+        raise InvalidRows
+    return [values[k] for k in AFTERSCHOOL_HEADERS]
+
+
+def workbook(rows, db, courses=None):
+    courses = [] if courses is None else courses
+    for given in (rows, courses):
+        if not isinstance(given, list) or len(given) > MAX_ROWS:
+            raise InvalidRows
     refs = {key: set(values) for key, values in references(db).items()}
     book = Workbook()
     sheet = book.active
@@ -113,6 +147,10 @@ def workbook(rows, db):
         if any(a not in refs["교사"] for a in aliases):
             raise InvalidRows
         sheet.append(cells)
+    extra = book.create_sheet(AFTERSCHOOL_SHEET)
+    extra.append(AFTERSCHOOL_HEADERS)
+    for row in courses:
+        extra.append(course_cells(row, refs))
     stream = BytesIO()
     book.save(stream)
     return stream.getvalue()
@@ -121,7 +159,7 @@ def workbook(rows, db):
 @mcp.tool()
 @guarded
 def get_template_schema(*, db, actor) -> dict[str, object]:
-    """기본시간표 열과 요일, 교시 범위를 조회한다."""
+    """기본시간표와 방과후 시트의 열, 요일, 교시 범위를 조회한다. 학생 이름은 받지 않는다."""
     return {
         "sheet": SHEET,
         "columns": list(HEADERS),
@@ -129,6 +167,12 @@ def get_template_schema(*, db, actor) -> dict[str, object]:
         "max_period": get_settings().max_period,
         "date": "YYYY-MM-DD",
         "teacher": "T1,T2",
+        "afterschool": {
+            "sheet": AFTERSCHOOL_SHEET,
+            "columns": list(AFTERSCHOOL_HEADERS),
+            "blocks": list(BLOCK_NAMES),
+            "grades": [g for g in GRADES if g],
+        },
     }
 
 
@@ -141,22 +185,38 @@ def get_reference_data(*, db, actor) -> dict[str, object]:
 
 @mcp.tool()
 @guarded
-def export_template(rows: list[dict[str, object]] | None = None, *, db, actor) -> dict[str, object]:
-    """기본시간표 행 목록을 별칭이 유지된 XLSX로 내보낸다. 생략하면 빈 양식."""
-    data = workbook([] if rows is None else rows, db)
+def export_template(
+    rows: list[dict[str, object]] | None = None,
+    courses: list[dict[str, object]] | None = None,
+    *,
+    db,
+    actor,
+) -> dict[str, object]:
+    """기본시간표(rows)·방과후(courses) 행을 별칭 그대로 XLSX로 내보낸다. 생략하면 빈 양식."""
+    data = workbook([] if rows is None else rows, db, courses)
     return {"filename": "timetable.xlsx", "base64": base64.b64encode(data).decode()}
 
 
 @mcp.tool()
 @guarded
-def validate_rows(rows: list[dict[str, object]], *, db, actor) -> dict[str, object]:
-    """기본시간표 열 이름을 키로 하는 행 목록을 검증하고 preview_id를 발급한다."""
-    data = workbook(rows, db)
+def validate_rows(
+    rows: list[dict[str, object]] | None = None,
+    courses: list[dict[str, object]] | None = None,
+    *,
+    db,
+    actor,
+) -> dict[str, object]:
+    """기본시간표(rows)·방과후(courses) 행(열 이름이 키)을 검증하고 preview_id를 발급한다."""
+    data = workbook([] if rows is None else rows, db, courses)
     issues, revision = preview_upload(
         db, data, get_settings().max_period, None, source=WriteSource.mcp
     )
     if issues:
-        return {"violations": [{"row": i.row, "cell": i.cell, "code": i.code} for i in issues]}
+        return {
+            "violations": [
+                {"sheet": i.sheet, "row": i.row, "cell": i.cell, "code": i.code} for i in issues
+            ]
+        }
     key = secrets.token_urlsafe(24)
     with _preview_lock:
         now = monotonic()
