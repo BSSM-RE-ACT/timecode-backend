@@ -161,6 +161,7 @@ def test_week_navigation_and_limit(reader: TestClient, monkeypatch: pytest.Monke
         assert len(days) == 7
         assert days[0]["date"] == monday.isoformat()
         assert bool(days[0]["cells"]) == (offset == 21)
+        assert days[0]["holiday"] == ("휴일" if offset == 14 else None)
     assert reader.get(url, params={"week": "2027-03-02"}).status_code == 422
 
     keys = []
@@ -226,7 +227,9 @@ def test_vacation_has_no_lessons(reader: TestClient) -> None:
     db = next(app.dependency_overrides[get_db]())
     db.add(AcademicEvent(title="방학", kind=EventKind.vacation, start_date=monday, end_date=monday))
     db.commit()
-    assert reader.get(url, params=params).json()["days"][0]["cells"] == []
+    day = reader.get(url, params=params).json()["days"][0]
+    assert day["cells"] == []
+    assert day["holiday"] == "방학"
 
 
 def test_admin_session_reveals_names(reader: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:

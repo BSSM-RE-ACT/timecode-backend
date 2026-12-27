@@ -128,7 +128,7 @@ def read_days(
     days = []
     day = start
     while True:
-        result = TimetableDay(date=day, cells=[])
+        result = TimetableDay(date=day, holiday=off.get(day), cells=[])
         term = next((term for term in terms if term.start_date <= day <= term.end_date), None)
         if term is not None and day not in off:
             set_id = day_sets.get(day, defaults.get(term.id))
