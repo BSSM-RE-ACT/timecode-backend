@@ -71,8 +71,8 @@ def _lesson(s: Schedule, cell: Cell | None) -> Lesson | None:
 
 def _moved(s: Schedule, cell: Cell, to: Key, old: Cell | None) -> Lesson:
     """cell의 수업을 to로 옮겼을 때의 내용. 홈교실 수업이면 옮긴 반의 홈교실을 쓴다."""
-    if cell.subject_id is None or len(cell.teacher_ids) != 1:
-        raise InvalidError("교사가 한 명인 수업만 끌어서 바꿀 수 있습니다")
+    if cell.subject_id is None or not cell.teacher_ids:
+        raise InvalidError("과목과 교사가 정해진 수업만 끌어서 바꿀 수 있습니다")
     home = s.home_rooms.get(cell.group_id)
     room = s.room(cell)
     if room == home:
@@ -101,6 +101,7 @@ def _change(to: Key, lesson: Lesson | None, pair: uuid.UUID, memo: str | None) -
             "type": ChangeType.swap,
             "subject_id": subject_id,
             "new_teacher_id": teacher_ids[0],
+            "co_teacher_ids": list(teacher_ids[1:]),
             "room_id": room_id,
         }
     )
@@ -326,8 +327,8 @@ def find_candidates(db: Session, ref: CellRef) -> SwapCandidates:
     cell = _cell(finder.days, source)
     if cell is None or not cell.has_lesson:
         raise InvalidError("옮길 수업이 없습니다")
-    if cell.subject_id is None or len(cell.teacher_ids) != 1:
-        raise InvalidError("교사가 한 명인 수업만 바꿀 수 있습니다")
+    if cell.subject_id is None or not cell.teacher_ids:
+        raise InvalidError("과목과 교사가 정해진 수업만 바꿀 수 있습니다")
 
     mine = finder.lesson(source)
     problems: dict[Key, str | Issue | None] = {}

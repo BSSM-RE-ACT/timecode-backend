@@ -83,6 +83,7 @@ class SampleChange:
     teacher_id: int | None = None
     subject_id: int | None = None
     new_teacher_id: int | None = None
+    co_teacher_ids: tuple[int, ...] = ()
     room_id: int | None = None
     memo: str | None = None
     pair: int | None = None  # 교체 2건 묶음 번호

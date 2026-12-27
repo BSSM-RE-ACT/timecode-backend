@@ -6,13 +6,14 @@ from dataclasses import dataclass
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import any_, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.models.tables import (
     BaseSlot,
+    Change,
     DaySchedule,
     DeviceSubscription,
     Group,
@@ -201,6 +202,12 @@ def _teacher_of(db: Session, roster: Roster) -> str | None:
     return db.scalar(select(Teacher.name).where(Teacher.roster_id == roster.id).limit(1))
 
 
+def _delete_teacher(db: Session, old: Teacher, _: int) -> None:
+    # changes.co_teacher_ids는 배열이라 외래 키가 막아 주지 않는다
+    if db.scalar(select(Change.id).where(old.id == any_(Change.co_teacher_ids)).limit(1)):
+        raise ConflictError("시간표 변경에 들어 있는 교사라 지울 수 없습니다")
+
+
 def _delete_roster(db: Session, old: Roster, _: int) -> None:
     if _teacher_of(db, old) is not None:
         raise ConflictError("교사와 연결된 명단입니다. 교사에서 연결을 먼저 푸세요")
@@ -312,6 +319,7 @@ RESOURCES: dict[str, Resource] = {
         m.TeacherRead,
         order=(Teacher.name, Teacher.id),
         check=_check_teacher,
+        before_delete=_delete_teacher,
     ),
     "rooms": Resource(Room, m.RoomWrite, m.RoomPatch, m.RoomRead, order=(Room.name,)),
     "subjects": Resource(

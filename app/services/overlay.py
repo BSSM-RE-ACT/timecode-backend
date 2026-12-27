@@ -62,6 +62,8 @@ class ChangeLike(Protocol):
     @property
     def new_teacher_id(self) -> int | None: ...
     @property
+    def co_teacher_ids(self) -> Sequence[int]: ...
+    @property
     def room_id(self) -> int | None: ...
     @property
     def memo(self) -> str | None: ...
@@ -199,9 +201,8 @@ def _apply(cell: Cell, change: ChangeLike) -> Cell:
             if change.subject_id is not None:
                 upd["subject_id"] = change.subject_id
             if change.new_teacher_id is not None:
-                upd["teacher_ids"] = _swap_teacher(
-                    cell.teacher_ids, change.teacher_id, change.new_teacher_id
-                )
+                teachers = _swap_teacher(cell.teacher_ids, change.teacher_id, change.new_teacher_id)
+                upd["teacher_ids"] = tuple(sorted({*teachers, *change.co_teacher_ids}))
             if change.room_id is not None:
                 upd["room_id"] = change.room_id
     return replace(cell, **upd)  # type: ignore[arg-type]

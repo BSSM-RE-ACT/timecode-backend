@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.models.tables import (
@@ -139,6 +139,55 @@ def test_move_into_cancelled_cell(client: TestClient, s: SimpleNamespace) -> Non
     assert (c[(1, s.g1.id)]["status"], c[(2, s.g1.id)]["status"]) == ("changed", "cancelled")
 
 
+def test_swap_team_teaching(client: TestClient, s: SimpleNamespace, db: Session) -> None:
+    """두 교사가 함께 가르치는 수업은 두 사람이 같이 옮겨 간다."""
+    helper = Teacher(name="함께샘")
+    db.add(helper)
+    db.commit()
+    add_slot(db, s, 3, [s.g1], [s.t2, helper], subject=s.korean)
+    both = sorted([s.t2.id, helper.id])
+    found = client.get(
+        f"{URL}/swap-candidates",
+        params={"date": str(MON), "period_number": 3, "group_id": s.g1.id},
+    )
+    assert found.status_code == 200, found.text
+    body = ok(swap(client, (s.g1, 2), (s.g1, 3)))
+    c = cells(client)
+    assert lesson(c[(2, s.g1.id)]) == (s.korean.id, both, s.h1.id)
+    assert lesson(c[(3, s.g1.id)]) == (s.math.id, [s.t1.id], s.h1.id)
+    # 함께 옮겨 간 교사도 그 시간에 다른 수업을 맡을 수 없다
+    cover = {"group_id": s.g1.id, "teacher_id": s.t1.id, "new_teacher_id": helper.id}
+    ok(client.post(URL, json=change("substitute", 1, **cover)))
+    away = change("cancel", None, teacher_id=helper.id)
+    ok(client.post(URL, json=away))
+    assert cells(client)[(2, s.g1.id)]["status"] == "cancelled"
+    # 되돌리면 두 교사 그대로 원래 자리로
+    assert client.delete(f"{URL}/{body['changes'][0]['id']}").status_code == 204
+    assert cells(client)[(3, s.g1.id)]["status"] == "cancelled"
+
+
+def test_team_swap_conflict_and_teacher_checks(
+    client: TestClient, s: SimpleNamespace, db: Session
+) -> None:
+    helper = Teacher(name="함께샘")
+    db.add(helper)
+    db.commit()
+    add_slot(db, s, 3, [s.g1], [s.t2, helper], subject=s.korean)
+    add_slot(db, s, 2, [s.g2], [helper])
+    # 함께 가르치는 교사 한 명만 겹쳐도 막는다
+    assert "teacher_double" in codes(swap(client, (s.g1, 2), (s.g1, 3)))
+    base = change("swap", 5, group_id=s.g1.id, subject_id=s.math.id)
+    assert client.post(URL, json=base | {"co_teacher_ids": [helper.id]}).status_code == 422
+    unknown = base | {"new_teacher_id": s.t1.id, "co_teacher_ids": [10**8]}
+    assert client.post(URL, json=unknown).status_code == 404
+    spare = Teacher(name="여유샘")
+    db.add(spare)
+    db.commit()
+    ok(client.post(URL, json=base | {"new_teacher_id": s.t1.id, "co_teacher_ids": [spare.id]}))
+    res = client.delete(f"/api/admin/teachers/{spare.id}", params={"version": 1})
+    assert res.status_code == 409, res.text
+
+
 def test_swap_conflicts(client: TestClient, s: SimpleNamespace, db: Session) -> None:
     # 2교시 수학(김)을 2반 1교시로 → 김선생은 1교시에 1반 수업 중
     assert "teacher_double" in codes(swap(client, (s.g1, 2), (s.g2, 1)))
@@ -169,11 +218,10 @@ def test_swap_rejected(client: TestClient, s: SimpleNamespace, db: Session) -> N
     assert "교시표" in rejected((s.g1, 1), (s.g1, 2), wed)
     ok(client.post(URL, json=change("event", 2, group_id=s.g1.id)))
     assert "행사" in rejected((s.g1, 1), (s.g1, 2))
-    # 팀티칭은 Change 한 건으로 표현할 수 없다
-    slot_id = db.scalar(select(SlotTeacher.slot_id).where(SlotTeacher.teacher_id == s.t2.id))
-    db.add(SlotTeacher(slot_id=slot_id, teacher_id=s.t1.id))
+    # 누가 가르치는지 모르는 수업은 옮길 수 없다
+    db.execute(delete(SlotTeacher).where(SlotTeacher.teacher_id == s.t2.id))
     db.commit()
-    assert "한 명" in rejected((s.g2, 1), (s.g2, 6))
+    assert "교사가 정해진" in rejected((s.g2, 1), (s.g2, 6))
 
 
 def test_swap_blocked_by_stronger_change(
