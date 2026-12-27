@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.periods import AFTERSCHOOL_PERIODS, is_afterschool
 from app.models.tables import (
     AcademicEvent,
     Change,
@@ -16,6 +17,7 @@ from app.models.tables import (
     GroupParent,
     Holiday,
     Period,
+    PeriodSet,
     SlotLock,
     Term,
 )
@@ -35,6 +37,8 @@ class Schedule:
     slots: dict[dt.date, list[BaseSlotRead]] = field(default_factory=dict)
     changes: dict[dt.date, list[Change]] = field(default_factory=lambda: defaultdict(list))
     periods: dict[dt.date, set[int]] = field(default_factory=dict)  # 교시표를 따로 정한 날만
+    # 그날 교시표에 있는 방과후 교시. 정규와 달리 기본 교시표도 따진다
+    afterschool: dict[dt.date, set[int]] = field(default_factory=dict)
     parents: dict[int, set[int]] = field(default_factory=lambda: defaultdict(set))
     home_rooms: dict[int, int | None] = field(default_factory=dict)
     locks: list[SlotLock] = field(default_factory=list)
@@ -45,6 +49,8 @@ class Schedule:
 
     def has_period(self, day: dt.date, period: int) -> bool:
         """단축·시험 등 그날 교시표에 없는 교시는 수업이 없다 (명세 4장)."""
+        if is_afterschool(period):
+            return period in self.afterschool.get(day, ())
         return day not in self.periods or period in self.periods[day]
 
     def base(self, day: dt.date) -> dict[tuple[int, int], Cell]:
@@ -86,6 +92,25 @@ def days_off(db: Session, start: dt.date, end: dt.date) -> set[dt.date]:
     return off
 
 
+def _afterschool_periods(db: Session, term_ids: list[int]) -> dict[int, set[int]]:
+    """학기 → 기본 교시표에 있는 방과후 교시. 이름이 겹치면 나중에 만든 교시표를 쓴다."""
+    sets = dict(
+        db.execute(
+            select(PeriodSet.term_id, PeriodSet.id)
+            .where(PeriodSet.name == "기본", PeriodSet.term_id.in_(term_ids))
+            .order_by(PeriodSet.id)
+        ).all()
+    )
+    numbers: dict[int, set[int]] = defaultdict(set)
+    for set_id, number in db.execute(
+        select(Period.period_set_id, Period.number).where(
+            Period.period_set_id.in_(sets.values()), Period.number.in_(AFTERSCHOOL_PERIODS)
+        )
+    ):
+        numbers[set_id].add(number)
+    return {term_id: numbers[set_id] for term_id, set_id in sets.items()}
+
+
 def load_schedule(db: Session, start: dt.date, end: dt.date) -> Schedule:
     s = Schedule()
 
@@ -96,12 +121,14 @@ def load_schedule(db: Session, start: dt.date, end: dt.date) -> Schedule:
         .order_by(Term.start_date.desc(), Term.id.desc())
     ).all()
     term_slots = {t.id: list_slots(db, term_id=t.id) for t in terms}
+    term_periods = _afterschool_periods(db, [t.id for t in terms])
     for day in days_between(start, end):
         if day in off:
             continue
         term = next((t for t in terms if t.start_date <= day <= t.end_date), None)
         if term is not None:
             s.slots[day] = term_slots[term.id]
+            s.afterschool[day] = term_periods.get(term.id, set())
 
     for day, number in db.execute(
         select(DaySchedule.date, Period.number)
@@ -109,6 +136,8 @@ def load_schedule(db: Session, start: dt.date, end: dt.date) -> Schedule:
         .where(DaySchedule.date.between(start, end))
     ):
         s.periods.setdefault(day, set()).add(number)
+    for day, numbers in s.periods.items():
+        s.afterschool[day] = numbers
 
     for change in db.scalars(
         select(Change).where(Change.date.between(start, end)).order_by(Change.id)

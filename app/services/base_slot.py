@@ -3,11 +3,12 @@
 import datetime as dt
 from collections import defaultdict
 from collections.abc import Sequence
+from typing import Any
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.models.tables import BaseSlot, SlotGroup, SlotTeacher
+from app.models.tables import BaseSlot, Group, GroupType, SlotGroup, SlotTeacher
 from app.schemas.base_slot import BaseSlotCreate, BaseSlotRead, BaseSlotUpdate
 from app.services.common import ConflictError, InvalidError, NotFoundError, flush, write_log
 
@@ -71,6 +72,17 @@ def _get(db: Session, slot_id: int, *, lock: bool = False) -> BaseSlot:
     return slot
 
 
+def _regular_only(db: Session, group_ids: list[int]) -> None:
+    """방과후 강좌는 두 교시를 함께 저장해야 해서 칸 단위로 고치지 못하게 한다."""
+    found = db.scalar(
+        select(Group.id)
+        .where(Group.id.in_(group_ids), Group.type == GroupType.afterschool)
+        .limit(1)
+    )
+    if found is not None:
+        raise InvalidError("방과후 강좌는 방과후 화면에서 수정하세요")
+
+
 def list_slots(
     db: Session,
     *,
@@ -108,6 +120,7 @@ def get_slot(db: Session, slot_id: int) -> BaseSlotRead:
 def create_slot(db: Session, data: BaseSlotCreate, user_id: int) -> BaseSlotRead:
     slot = BaseSlot(**data.model_dump(exclude=_LINK_FIELDS))
     _check(slot)
+    _regular_only(db, data.group_ids)
     db.add(slot)
     flush(db)
     _set_links(db, slot.id, data.group_ids, data.teacher_ids)
@@ -123,6 +136,7 @@ def update_slot(db: Session, slot_id: int, data: BaseSlotUpdate, user_id: int) -
     if slot.version != data.version:
         raise ConflictError("다른 사람이 먼저 수정했습니다. 새로고침 후 다시 시도하세요")
     before = _to_read(db, [slot])[0]
+    _regular_only(db, before.group_ids + (data.group_ids or []))
 
     for key, value in data.model_dump(
         exclude_unset=True, exclude={"version", *_LINK_FIELDS}
@@ -150,8 +164,54 @@ def update_slot(db: Session, slot_id: int, data: BaseSlotUpdate, user_id: int) -
 def delete_slot(db: Session, slot_id: int, user_id: int) -> None:
     slot = _get(db, slot_id, lock=True)
     before = _to_read(db, [slot])[0]
+    _regular_only(db, before.group_ids)
     db.execute(delete(SlotGroup).where(SlotGroup.slot_id == slot_id))
     db.execute(delete(SlotTeacher).where(SlotTeacher.slot_id == slot_id))
     db.delete(slot)
     write_log(db, entity=ENTITY, entity_id=slot_id, action="delete", user_id=user_id, before=before)
     flush(db, commit=True)
+
+
+# ---------- 방과후 강좌용: 커밋은 호출한 쪽에서 ----------
+def save_slot(
+    db: Session,
+    old: BaseSlotRead | None,
+    values: dict[str, Any],
+    group_ids: list[int],
+    teacher_ids: list[int],
+    user_id: int,
+) -> None:
+    """old가 있으면 고쳐 쓰고 없으면 만든다. 내용이 같으면 아무것도 하지 않는다."""
+    if old is None:
+        slot = BaseSlot(**values)
+        db.add(slot)
+    else:
+        same_links = (old.group_ids, old.teacher_ids) == (
+            sorted(set(group_ids)),
+            sorted(set(teacher_ids)),
+        )
+        if same_links and all(getattr(old, k) == v for k, v in values.items()):
+            return
+        slot = _get(db, old.id, lock=True)
+        for key, value in values.items():
+            setattr(slot, key, value)
+        slot.version += 1
+    flush(db)
+    _set_links(db, slot.id, group_ids, teacher_ids)
+    flush(db)
+    write_log(
+        db,
+        entity=ENTITY,
+        entity_id=slot.id,
+        action="update" if old else "create",
+        user_id=user_id,
+        before=old,
+        after=_to_read(db, [slot])[0],
+    )
+
+
+def remove_slot(db: Session, old: BaseSlotRead, user_id: int) -> None:
+    db.execute(delete(SlotGroup).where(SlotGroup.slot_id == old.id))
+    db.execute(delete(SlotTeacher).where(SlotTeacher.slot_id == old.id))
+    db.execute(delete(BaseSlot).where(BaseSlot.id == old.id))
+    write_log(db, entity=ENTITY, entity_id=old.id, action="delete", user_id=user_id, before=old)

@@ -5,7 +5,7 @@ import datetime as dt
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.tables import Group, Room, Subject, Teacher
+from app.models.tables import Group, GroupType, Room, Subject, Teacher
 from app.schemas.board import (
     BoardCell,
     BoardDay,
@@ -46,6 +46,9 @@ def read_board(db: Session, monday: dt.date) -> BoardRead:
     """월~금 5일치."""
     friday = monday + dt.timedelta(days=4)
     s = load_schedule(db, monday, friday)
+    days = [_day(s, day) for day in days_between(monday, friday)]
+    # 지난 학기 강좌까지 줄줄이 나오지 않게, 방과후 강좌는 그 주에 수업이 있는 것만
+    open_ids = {cell.group_id for day in days for cell in day.cells}
     return BoardRead(
         teachers=[
             BoardTeacher(id=t.id, name=t.name)
@@ -56,10 +59,12 @@ def read_board(db: Session, monday: dt.date) -> BoardRead:
                 id=g.id,
                 code=g.code,
                 name=g.name,
+                type=g.type,
                 grade=g.grade,
                 parent_ids=sorted(s.parents.get(g.id, ())),
             )
             for g in db.scalars(select(Group).order_by(Group.grade, Group.code))
+            if g.type != GroupType.afterschool or g.id in open_ids
         ],
         rooms=[
             BoardRoom(id=r.id, name=r.name, is_special=r.is_special)
@@ -69,5 +74,5 @@ def read_board(db: Session, monday: dt.date) -> BoardRead:
             BoardSubject(id=x.id, name=x.name)
             for x in db.scalars(select(Subject).order_by(Subject.name))
         ],
-        days=[_day(s, day) for day in days_between(monday, friday)],
+        days=days,
     )

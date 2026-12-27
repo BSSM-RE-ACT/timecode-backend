@@ -82,7 +82,7 @@ def test_periods_and_day_off(
     assert numbers(MON) == (False, [1, 2])
     assert numbers(MON + dt.timedelta(days=1)) == (True, [])
     assert client.get(url).status_code == 422
-    assert client.get(url, params={**DAY, "period_number": 8}).status_code == 422
+    assert client.get(url, params={**DAY, "period_number": 12}).status_code == 422
 
 
 @pytest.mark.parametrize("url", [TEACHERS, ROOMS])

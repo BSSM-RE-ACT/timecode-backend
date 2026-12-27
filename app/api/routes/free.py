@@ -4,14 +4,14 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from app.api.deps import DbDep, EditorDep
-from app.schemas.common import PeriodNumber
+from app.schemas.common import AnyPeriodNumber
 from app.schemas.free import FreeRoomsRead, FreeTeachersRead
 from app.services import free as service
 
 router = APIRouter(prefix="/free", tags=["free"])
 
 Day = Annotated[dt.date, Query(alias="date")]
-Period = Annotated[PeriodNumber | None, Query(description="비면 그날 모든 교시")]
+Period = Annotated[AnyPeriodNumber | None, Query(description="비면 그날 모든 교시")]
 
 
 @router.get("/teachers")

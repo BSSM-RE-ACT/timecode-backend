@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.periods import AFTERSCHOOL_PERIODS
 from app.models.tables import ChangeScope, ChangeType, Room, Teacher
 from app.schemas.free import (
     FreeRoom,
@@ -25,7 +26,8 @@ _AWAY = {ChangeType.cancel, ChangeType.substitute, ChangeType.event}
 def _periods(s: Schedule, day: dt.date, period: int | None) -> list[int]:
     if s.is_off(day):
         return []
-    numbers = range(1, get_settings().max_period + 1) if period is None else [period]
+    regular = range(1, get_settings().max_period + 1)
+    numbers = [*regular, *AFTERSCHOOL_PERIODS] if period is None else [period]
     return [n for n in numbers if s.has_period(day, n)]
 
 

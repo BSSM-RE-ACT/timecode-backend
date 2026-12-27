@@ -6,6 +6,7 @@ from collections import defaultdict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.periods import is_afterschool
 from app.models.tables import Change, ChangeType, Teacher
 from app.schemas.stats import HoursRead, TeacherHours
 from app.services.schedule import days_between, load_schedule
@@ -22,7 +23,9 @@ def _is_move(c: Change) -> bool:
 
 def teacher_hours(db: Session, start: dt.date, end: dt.date) -> HoursRead:
     s = load_schedule(db, start, end)
-    base, actual, substituted, covered, cancelled = (defaultdict(set) for _ in range(5))
+    base, actual, substituted, covered, cancelled, afterschool = (
+        defaultdict(set) for _ in range(6)
+    )
 
     def add(to: Hours, teacher_ids: tuple[int, ...] | set[int], at: tuple[dt.date, int]) -> None:
         for teacher_id in teacher_ids:
@@ -38,9 +41,15 @@ def teacher_hours(db: Session, start: dt.date, end: dt.date) -> HoursRead:
             if c.has_lesson
         }
         for cell in s.base(day).values():
+            if is_afterschool(cell.period_number):
+                continue
             add(base, cell.teacher_ids, (day, cell.period_number))
         for cell in s.cells(day):
             at = (day, cell.period_number)
+            if is_afterschool(cell.period_number):
+                if cell.has_lesson:
+                    add(afterschool, cell.teacher_ids, at)
+                continue
             old = planned.get((cell.period_number, cell.group_id), set())
             if not cell.has_lesson:
                 add(cancelled, old, at)
@@ -64,6 +73,7 @@ def teacher_hours(db: Session, start: dt.date, end: dt.date) -> HoursRead:
                 # 합반 중 일부만 빠졌으면 그 시간에 여전히 수업을 한 것이다
                 covered=len(covered[t.id] - actual[t.id]),
                 cancelled=len(cancelled[t.id] - actual[t.id]),
+                afterschool=len(afterschool[t.id]),
             )
             for t in db.scalars(select(Teacher).order_by(Teacher.name, Teacher.id))
         ],

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Request
 
 from app.api.deps import DbDep
 from app.api.routes import (
+    afterschool,
     ask,
     assistant,
     auth,
@@ -33,6 +34,7 @@ api_router.include_router(auth.router)
 api_router.include_router(auth.admin_router)
 api_router.include_router(base_slots.router, dependencies=writes)
 api_router.include_router(changes.router, dependencies=writes)
+api_router.include_router(afterschool.router, dependencies=writes)
 api_router.include_router(timetable.router)
 api_router.include_router(targets.router)
 api_router.include_router(ask.router)

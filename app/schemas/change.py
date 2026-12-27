@@ -4,7 +4,7 @@ import uuid
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.tables import ChangeScope, ChangeType, WriteSource
-from app.schemas.common import PeriodNumber, Version
+from app.schemas.common import AnyPeriodNumber, PeriodNumber, Version
 from app.schemas.issue import IssueRead
 
 
@@ -18,7 +18,9 @@ class ChangeCreate(BaseModel):
     subject_id: int | None = None
     new_teacher_id: int | None = Field(None, description="type=substitute(보강)이면 필수")
     room_id: int | None = Field(None, description="type=room(교실변경)이면 필수")
-    swap_pair_id: uuid.UUID | None = Field(None, description="교체 2건 묶음")
+    swap_pair_id: uuid.UUID | None = Field(
+        None, description="교체·방과후 변경 2건 묶음. 하나를 지우면 같이 지워진다"
+    )
     memo: str | None = None
 
 
@@ -43,6 +45,7 @@ class ChangeRead(ChangeCreate):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    period_number: AnyPeriodNumber | None = Field(None, description="비면 종일")
     memo: str | None = Field(None, description="비로그인 조회에서는 항상 null")
     version: int
     created_by: int
