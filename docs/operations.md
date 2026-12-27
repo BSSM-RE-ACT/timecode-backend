@@ -10,8 +10,8 @@
 | --- | --- | --- |
 | 두 사이트 모두 "점검 중" 또는 Cloudflare 1033 | 서버 꺼짐, 터널 끊김 | 서버가 켜져 있는지 확인 → `./deploy.sh compose logs --tail 50 cloudflared` → `./deploy.sh compose restart cloudflared`. 토큰 오류면 `.env`의 `CLOUDFLARE_TUNNEL_TOKEN` 확인 |
 | 화면은 뜨는데 시간표가 안 나옴 (`/api`가 502) | API 죽음 | `./deploy.sh compose logs --tail 100 api`. 방금 배포했다면 롤백 |
-| `/api/health/deep`의 `db`가 error | Postgres 장애, 디스크 가득 참 | `df -h` → `./deploy.sh compose logs --tail 50 db` → `./deploy.sh compose restart db` |
-| `/api/health/deep`의 `redis`가 error | Redis 장애 | `./deploy.sh compose restart redis`. 로그인이 풀릴 수 있다 |
+| 관리자 웹이 안 되고 `compose ps`에서 `db`가 unhealthy | Postgres 장애, 디스크 가득 참 | `df -h` → `./deploy.sh compose logs --tail 50 db` → `./deploy.sh compose restart db` |
+| 로그인이 503, `compose ps`에서 `redis`가 unhealthy | Redis 장애 | `./deploy.sh compose restart redis`. 로그인이 풀릴 수 있다 |
 | 배포가 "실패"로 끝남 | 새 버전이 안 뜸 | `./deploy.sh up`으로 이전 태그로 되돌린 뒤 api 로그 확인 |
 | 로그인만 안 됨 | Google 설정, 명단 누락 | `.env`의 `GOOGLE_*`가 콘솔의 리디렉션 URI와 같은지, 그 교직원이 명단(Roster)에 있는지 확인 |
 
@@ -27,7 +27,7 @@ ls backups/                                     # 되돌릴 덤프 고르기
 ./deploy.sh compose stop api
 ./deploy.sh compose exec -T db pg_restore -U timecode -d timecode --clean --if-exists --exit-on-error < backups/timecode-날짜-시각.dump
 ./deploy.sh up
-curl https://timecode.bssm.dev/api/health/deep
+./deploy.sh compose ps                          # api·web·db·redis 가 healthy
 ```
 
 - 서버가 통째로 망가졌으면 새 서버에 최초 설정을 하고, 외부 저장소에서 받은 덤프로 위 과정을 한다.

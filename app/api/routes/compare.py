@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 
-from app.api.deps import DateRangeDep, DbDep, ViewerDep
+from app.api.deps import PUBLIC_LIMIT, DateRangeDep, DbDep, ViewerDep
 from app.api.routes.timetable import ERRORS, get_timetable
 from app.schemas.compare import CellDiff, TimetableCompare
 from app.services import compare as service
@@ -11,7 +11,7 @@ from app.services import compare as service
 router = APIRouter(prefix="/timetable", tags=["timetable"])
 
 
-@router.get("/compare")
+@router.get("/compare", dependencies=PUBLIC_LIMIT)
 def compare(
     db: DbDep,
     dates: DateRangeDep,

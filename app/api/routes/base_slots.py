@@ -2,7 +2,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, status
 
-from app.api.deps import DbDep, EditorDep
+from app.api.deps import PUBLIC_LIMIT, DbDep, EditorDep
 from app.schemas.base_slot import BaseSlotCreate, BaseSlotRead, BaseSlotUpdate
 from app.schemas.common import Version
 from app.schemas.issue import ConflictResponse
@@ -14,7 +14,7 @@ CONFLICT: dict[int | str, dict[str, Any]] = {
 }
 
 
-@router.get("", response_model=list[BaseSlotRead])
+@router.get("", response_model=list[BaseSlotRead], dependencies=PUBLIC_LIMIT)
 def list_base_slots(
     db: DbDep,
     term_id: int | None = None,
@@ -28,7 +28,7 @@ def list_base_slots(
     )
 
 
-@router.get("/{slot_id}", response_model=BaseSlotRead)
+@router.get("/{slot_id}", response_model=BaseSlotRead, dependencies=PUBLIC_LIMIT)
 def get_base_slot(slot_id: int, db: DbDep) -> BaseSlotRead:
     return service.get_slot(db, slot_id)
 
