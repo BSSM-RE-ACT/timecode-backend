@@ -55,6 +55,8 @@ COLUMNS = {
     "강의실": "ROOM",
     "수업교실": "ROOM",
 }
+# 격자의 왼쪽 위 칸. 학교 시간표 프로그램이 내보내는 교사별·학급별 전체표
+CORNERS = {"교사": "TEACHER", "학급": "GROUP"}
 FIELDS = {"GROUP": "group", "SUBJECT": "subject", "TEACHER": "teacher", "ROOM": "room"}
 
 
@@ -81,7 +83,8 @@ class Found:
 def _text(value: object) -> str:
     if isinstance(value, float) and value.is_integer():
         value = int(value)
-    return str(value).strip() if value is not None else ""
+    # 엑셀은 줄바꿈의 \r을 _x000D_로 적어 두기도 한다
+    return str(value).replace("_x000D_", "").strip() if value is not None else ""
 
 
 def read_sheets(content: bytes) -> list[Sheet]:
@@ -189,6 +192,51 @@ class Reader:
                     subject=value["SUBJECT"],
                     teachers=[t for t in teachers if t],
                     room=value.get("ROOM", ""),
+                ),
+            )
+        return out
+
+    # ---------- 전체표: 한 줄에 교사나 학급 하나, 위에 요일과 교시 ----------
+    def overview(self, sheet: Sheet) -> list[Found] | None:
+        """모양이 정해져 있어 모델 없이 읽는다. 조금이라도 다르면 None을 돌려 격자형으로 넘긴다."""
+        corner = next(
+            (at for at, text in sorted(sheet.cells.items()) if key(text) in CORNERS), None
+        )
+        if corner is None:
+            return None
+        top, left = corner
+        kind = CORNERS[key(sheet.cells[corner])]
+        columns: dict[int, tuple[str, int]] = {}
+        for (r, c), text in sheet.cells.items():
+            number = sheet.cells.get((top + 1, c), "")
+            if r == top and c > left and text in set("월화수목금") and number.isdecimal():
+                columns[c] = (text, int(number))
+        lessons = {at: t for at, t in sheet.cells.items() if at[0] > top + 1 and at[1] in columns}
+        if not lessons or any("\n" not in text for text in lessons.values()):
+            return None
+
+        out: list[Found] = []
+        for (r, c), text in sorted(lessons.items()):
+            head = sheet.cells.get((r, left), "")
+            lines = [line.strip() for line in text.splitlines() if line.strip()]
+            if kind == "TEACHER":  # '김선생(12)'의 12는 시수
+                group, subject = _group_text(lines[0]), lines[1]
+                teacher = re.sub(r"\s*\(\d+\)$", "", head)
+            else:
+                group, subject, teacher = _group_text(head), lines[0], lines[1]
+            if not group:
+                return None
+            day, period = columns[c]
+            self._keep(
+                out,
+                Found(
+                    source=f"{sheet.name}!{get_column_letter(c)}{r}",
+                    day=day,
+                    period=period,
+                    group=group,
+                    subject=subject,
+                    teachers=[t.strip() for t in re.split(r"[,/·]", teacher) if t.strip()],
+                    room=lines[2] if len(lines) > 2 else "",
                 ),
             )
         return out
@@ -306,6 +354,8 @@ def fit(db: Session, content: bytes, tagger: Tagger | None = None) -> SheetFit:
     found: list[Found] = []
     for sheet in read_sheets(content):
         rows = reader.table(sheet)
+        if rows is None:
+            rows = reader.overview(sheet)
         found += reader.grid(sheet) if rows is None else rows
     found = merge(found)
     if len(found) > MAX_ROWS:
@@ -320,10 +370,18 @@ def fit(db: Session, content: bytes, tagger: Tagger | None = None) -> SheetFit:
     }
     unknown: Counter[tuple[str, str]] = Counter()
 
+    cut: dict[str, str] = {}
+
     def match(kind: str, text: str) -> str:
         if not text:
             return ""
-        if (name := known[kind].get(key(text))) is None:
+        name = known[kind].get(key(text))
+        if name is None and kind == "teacher" and len(key(text)) > 1:
+            # 학급표는 칸이 좁아 이름을 앞 두 글자만 적는다. 한 명뿐일 때만 채우고 알려 준다
+            whole = [n for k, n in known[kind].items() if k.startswith(key(text))]
+            if len(whole) == 1:
+                name = cut[text] = whole[0]
+        if name is None:
             unknown[kind, text] += 1
         return name or text
 
@@ -340,6 +398,9 @@ def fit(db: Session, content: bytes, tagger: Tagger | None = None) -> SheetFit:
         )
         for f in found
     ]
+    if cut:
+        pairs = ", ".join(f"{a} → {b}" for a, b in sorted(cut.items()))
+        reader.notes.insert(0, f"잘린 교사 이름을 채웠어요. 확인해 주세요: {pairs}")
     rows.sort(key=lambda x: (x.group, order[x.day], x.period))
     return SheetFit(
         rows=rows,

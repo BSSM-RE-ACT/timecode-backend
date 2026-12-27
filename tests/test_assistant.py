@@ -118,6 +118,15 @@ def test_event_scope(db: Session, s: SimpleNamespace) -> None:
     )
 
 
+def test_absent_teacher_is_not_a_school_event(db: Session, s: SimpleNamespace) -> None:
+    """모델이 행사로 잘못 봐도 교사 한 명의 출장으로 전교 수업을 비우지 않는다."""
+    d = ask(db, "event", "[김선생|TEACHER] 선생님 [내일|DATE] [1교시|PERIOD] [출장|REASON]", 0.55)
+    assert d.intent == "substitute" and d.questions == []
+    assert [(c.change.type, c.change.group_id) for c in d.changes] == [("substitute", s.g1.id)]
+    d = ask(db, "event", "[내일|DATE] [1교시|PERIOD] [김선생|TEACHER] 선생님 특강")
+    assert d.changes == [] and "전교 행사인지" in d.questions[0]
+
+
 def test_room(db: Session, s: SimpleNamespace) -> None:
     d = ask(db, "room", "[내일|DATE] [1교시|PERIOD] [1-1|GROUP] [테스트 실|ROOM]로")
     assert d.changes[0].change.room_id == s.room.id
@@ -335,6 +344,56 @@ def test_table_sheet_and_unknown_names(db: Session, s: SimpleNamespace) -> None:
     assert [(u.field, u.text) for u in result.unknown] == [("teacher", "박여우")]
     assert "박여유" in result.unknown[0].suggestions
     assert "9교시" in result.notes[0]
+
+
+def no_model(text: str) -> Parsed:
+    raise AssertionError(f"모양이 정해진 표는 모델 없이 읽어야 한다: {text}")
+
+
+def test_teacher_overview(db: Session, s: SimpleNamespace) -> None:
+    """학교 프로그램이 내보낸 교사별 전체표. 함께 가르치는 수업은 한 줄로 합친다."""
+    content = xlsx(
+        {
+            "주간시간표": [
+                ["주간시간표"],
+                ["교사", "월", None, "화"],
+                [None, 1, 2, 1],
+                ["김선생(02)", "101_x000D_\n테스트수학", None, "102_x000D_\n테스트수학"],
+                ["이선생(01)", "101_x000D_\n테스트수학", "_x000D_\n", None],
+            ]
+        },
+        merge="B2:C2",
+    )
+    result = sheet_fit.fit(db, content, no_model)
+    assert rows_of(result) == [
+        ("월", 1, "1-1", "테스트수학", "김선생, 이선생", ""),
+        ("화", 1, "1-2", "테스트수학", "김선생", ""),
+    ]
+    assert result.unknown == [] and result.notes == []
+
+
+def test_class_overview_with_cut_names(db: Session, s: SimpleNamespace) -> None:
+    """학급별 전체표는 이름이 두 글자로 잘려 있다. 한 명뿐이면 채우고, 여럿이면 되묻는다."""
+    db.add_all([Teacher(name="최현준"), Teacher(name="최현지")])
+    db.commit()
+    content = xlsx(
+        {
+            "전체시간표": [
+                ["전체시간표"],
+                ["학급", "월", None],
+                [None, 1, 2],
+                ["1-1", "테스트수학_x000D_\n김선", "테스트국어_x000D_\n최현"],
+            ]
+        },
+        merge="B2:C2",
+    )
+    result = sheet_fit.fit(db, content, no_model)
+    assert rows_of(result) == [
+        ("월", 1, "1-1", "테스트수학", "김선생", ""),
+        ("월", 2, "1-1", "테스트국어", "최현", ""),
+    ]
+    assert "김선 → 김선생" in result.notes[0]
+    assert [(u.text, u.suggestions[:2]) for u in result.unknown] == [("최현", ["최현준", "최현지"])]
 
 
 def test_same_lesson_in_two_sheets_is_merged(db: Session, s: SimpleNamespace) -> None:

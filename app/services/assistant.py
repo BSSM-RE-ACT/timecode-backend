@@ -57,6 +57,8 @@ LABELS = {
     "ROOM": "교실",
     "REASON": "사유",
 }
+# 교사가 자리를 비운다는 말. 이 말이 있으면 행사가 아니라 그 교사의 수업을 채워야 한다
+_AWAY = re.compile(r"출장|연수|병가|연가|공가|휴가|조퇴|결근|외출|병원|예비군")
 HELP = "보강·휴강·교실 변경·교체·행사를 적어 주세요. 예: 내일 3교시 김민준 선생님 출장"
 
 
@@ -381,6 +383,9 @@ class Draft:
             self._cover(ChangeType.cancel)
 
     def make_event(self) -> None:
+        if not self.groups and self.teacher is not None:
+            self.questions.append("어느 학급의 행사인지, 전교 행사인지 알려 주세요.")
+            return
         if not self.groups:
             self.whole_school = True
             self.notes.append("학급을 안 적어서 전교 행사로 봤어요.")
@@ -472,6 +477,10 @@ def draft_from(
     parsed = confirm(parsed, names.vocabulary())
     d = Draft(db, names, today, get_settings().max_period)
     intent = parsed.intent or "other"
+    labels = {s.label for s in parsed.spans}
+    one_teacher = "TEACHER" in labels and "GROUP" not in labels
+    if intent == "event" and one_teacher and _AWAY.search(parsed.text):
+        intent = "substitute"
     if intent == "other" or parsed.confidence < MIN_CONFIDENCE:
         d.questions.append(HELP)
     else:
