@@ -19,7 +19,7 @@ from app.models.tables import (
 )
 from app.schemas.timetable import Lesson, NamedItem, TimetableCell, TimetableDay
 from app.services.base_slot import list_slots
-from app.services.overlay import Cell, CellStatus, base_cells, resolve_day
+from app.services.overlay import Cell, base_cells, resolve_day
 from app.services.schedule import days_off
 
 Target = Literal["groups", "teachers", "rooms"]
@@ -129,11 +129,14 @@ def read_days(
         term = next((term for term in terms if term.start_date <= day <= term.end_date), None)
         if term is not None and day not in off:
             set_id = day_sets.get(day, defaults.get(term.id))
-            permitted = periods.get(set_id, set())
+            # 교시표를 아직 등록하지 않은 학기는 교시를 거르지 않는다 (schedule.py와 같은 규칙)
+            permitted = None if set_id is None else periods.get(set_id, set())
             base = base_cells(slots[term.id], day)
             for cell in resolve_day(day, slots[term.id], changes, parents=parents):
-                if cell.status == CellStatus.cancelled or not (
-                    1 <= cell.period_number <= max_period and cell.period_number in permitted
+                if (
+                    cell.moved_away
+                    or not 1 <= cell.period_number <= max_period
+                    or (permitted is not None and cell.period_number not in permitted)
                 ):
                     continue
                 values = lesson(cell)
