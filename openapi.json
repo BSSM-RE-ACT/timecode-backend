@@ -1074,7 +1074,7 @@
           "changes"
         ],
         "summary": "Swap Candidates",
-        "description": "고른 수업과 같은 주, 같은 학급에서 바꿀 수 있는 칸과 2단계 연쇄 교체.",
+        "description": "같은 학급에서 고른 수업과 바꿀 수 있는 그 주의 칸과 2단계 연쇄 교체.",
         "operationId": "swap_candidates_api_changes_swap_candidates_get",
         "parameters": [
           {
@@ -1108,6 +1108,25 @@
               "type": "integer",
               "title": "Group Id"
             }
+          },
+          {
+            "name": "week",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "찾을 주의 아무 날짜. 비우면 고른 수업의 주",
+              "title": "Week"
+            },
+            "description": "찾을 주의 아무 날짜. 비우면 고른 수업의 주"
           }
         ],
         "responses": {
