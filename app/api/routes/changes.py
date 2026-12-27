@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query, status
 from app.api.deps import DbDep, EditorDep, ViewerDep
 from app.models.tables import ChangeType
 from app.schemas.change import (
+    CellRef,
     CellSwap,
     ChangeBatch,
     ChangeBatchRead,
@@ -14,10 +15,13 @@ from app.schemas.change import (
     ChangeRead,
     ChangeUpdate,
     ChangeValidation,
+    SwapBatch,
+    SwapCandidates,
 )
+from app.schemas.common import Version
 from app.schemas.issue import ConflictResponse
 from app.services import change as service
-from app.services.swap import swap_cells
+from app.services import swap as swaps
 
 router = APIRouter(prefix="/changes", tags=["changes"])
 CONFLICT: dict[int | str, dict[str, Any]] = {
@@ -37,6 +41,14 @@ def list_changes(
     date_from: dt.date | None = None,
     date_to: dt.date | None = None,
     group_id: int | None = None,
+    groups: Annotated[
+        str | None,
+        Query(
+            description="그룹 id를 쉼표로 (예: 1,12). 그 그룹들의 시간표에 걸리는 변경만 "
+            "(전교·교사 단위 포함). 미확인 변경 배지용",
+            pattern=r"^\d{1,9}(,\d{1,9}){0,49}$",
+        ),
+    ] = None,
     teacher_id: int | None = None,
     type: ChangeType | None = None,
     since: Annotated[
@@ -50,6 +62,7 @@ def list_changes(
         date_from=date_from,
         date_to=date_to,
         group_id=group_id,
+        groups=map(int, groups.split(",")) if groups else (),
         teacher_id=teacher_id,
         type=type,
         since=since,
@@ -66,6 +79,14 @@ def list_deleted(
 ) -> list[ChangeDeleted]:
     """지워진 변경의 id (삭제 시각 순). /changes?since= 와 같이 불러 동기화한다."""
     return service.list_deleted(db, since)
+
+
+@router.get("/swap-candidates")
+def swap_candidates(
+    db: DbDep, user: EditorDep, cell: Annotated[CellRef, Query()]
+) -> SwapCandidates:
+    """고른 수업과 같은 주, 같은 학급에서 바꿀 수 있는 칸과 2단계 연쇄 교체."""
+    return swaps.find_candidates(db, cell)
 
 
 @router.get("/{change_id}", response_model=ChangeRead)
@@ -99,7 +120,18 @@ def create_changes(data: ChangeBatch, db: DbDep, user: EditorDep) -> ChangeBatch
 )
 def swap(data: CellSwap, db: DbDep, user: EditorDep) -> ChangeBatchRead:
     """드래그 교체. 두 칸의 수업을 맞바꾸거나, 빈 칸이면 옮긴다. 하나를 지우면 짝도 지워진다."""
-    return swap_cells(db, data.source, data.target, data.memo, user.id)
+    return swaps.swap_cells(db, data.source, data.target, data.memo, user.id)
+
+
+@router.post(
+    "/swap-batch",
+    response_model=ChangeBatchRead,
+    status_code=status.HTTP_201_CREATED,
+    responses=CONFLICT,
+)
+def swap_batch(data: SwapBatch, db: DbDep, user: EditorDep) -> ChangeBatchRead:
+    """여러 교체를 한 번에 저장. 하나라도 안 되면 전부 취소하고, 실행 취소도 한 번에 된다."""
+    return swaps.swap_batch(db, data.swaps, data.memo, user.id)
 
 
 @router.post("/validate", response_model=ChangeValidation)
@@ -114,6 +146,9 @@ def update_change(change_id: int, data: ChangeUpdate, db: DbDep, user: EditorDep
     return service.update_change(db, change_id, data, user.id)
 
 
-@router.delete("/{change_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_change(change_id: int, db: DbDep, user: EditorDep) -> None:
-    service.delete_change(db, change_id, user.id)
+@router.delete("/{change_id}", status_code=status.HTTP_204_NO_CONTENT, responses=CONFLICT)
+def delete_change(
+    change_id: int, db: DbDep, user: EditorDep, version: Annotated[Version | None, Query()] = None
+) -> None:
+    """묶인 짝도 함께 지운다. 지운 뒤에 시간표가 겹치거나, 보낸 version이 현재 값과 다르면 409."""
+    service.delete_change(db, change_id, user.id, version)

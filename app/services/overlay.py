@@ -17,6 +17,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Protocol
 
+from app.core.periods import is_afterschool
 from app.models.tables import ChangeScope, ChangeType
 
 
@@ -64,6 +65,8 @@ class ChangeLike(Protocol):
     def room_id(self) -> int | None: ...
     @property
     def memo(self) -> str | None: ...
+    @property
+    def swap_pair_id(self) -> object | None: ...
 
 
 class CellStatus(enum.StrEnum):
@@ -84,9 +87,9 @@ class Cell:
     room_id: int | None  # 비면 그룹 홈교실
     status: CellStatus = CellStatus.normal
     base_slot_id: int | None = None  # 기본 시간표에 없던 칸이면 None
-    base_teacher_ids: tuple[int, ...] = ()  # scope=teacher 매칭용 (원래 담당)
     change_ids: tuple[int, ...] = ()  # 적용된 변경, 적용 순서대로
     memo: str | None = None
+    moved_away: bool = False  # 수업을 빈 칸으로 옮겨서 비게 된 자리 (휴강이 아님)
 
     @property
     def has_lesson(self) -> bool:
@@ -125,7 +128,6 @@ def base_cells(slots: Iterable[SlotLike], date: dt.date) -> dict[tuple[int, int]
             teacher_ids=teachers,
             room_id=slot.room_id,
             base_slot_id=slot.id,
-            base_teacher_ids=teachers,
         )
     return cells
 
@@ -141,7 +143,17 @@ def _priority(change: ChangeLike) -> tuple[int, int, int]:
     return (_SCOPE_RANK[change.scope], narrow_period, change.id)
 
 
-def _matches(change: ChangeLike, cell: Cell, parents: Mapping[int, Iterable[int]]) -> bool:
+def _on_duty(cell: Cell) -> tuple[int, ...]:
+    """교사 단위 변경을 걸 대상. 수업을 옮겨 비게 된 자리에는 아무도 없다."""
+    return () if cell.moved_away else cell.teacher_ids
+
+
+def _matches(
+    change: ChangeLike,
+    cell: Cell,
+    parents: Mapping[int, Iterable[int]],
+    on_duty: tuple[int, ...],
+) -> bool:
     if change.period_number is not None and change.period_number != cell.period_number:
         return False
     match change.scope:
@@ -153,7 +165,7 @@ def _matches(change: ChangeLike, cell: Cell, parents: Mapping[int, Iterable[int]
                 cell.group_id, ()
             )
         case ChangeScope.teacher:
-            return change.teacher_id in cell.base_teacher_ids
+            return change.teacher_id in on_duty
     return False
 
 
@@ -168,6 +180,12 @@ def _apply(cell: Cell, change: ChangeLike) -> Cell:
     upd: dict[str, object] = {
         "change_ids": (*cell.change_ids, change.id),
         "memo": change.memo or cell.memo,
+        # 방과후 휴강도 2건이 묶이므로 정규 교시만 본다
+        "moved_away": change.type == ChangeType.cancel
+        and (
+            cell.moved_away
+            or (change.swap_pair_id is not None and not is_afterschool(cell.period_number))
+        ),
     }
     match change.type:
         case ChangeType.cancel:
@@ -232,9 +250,14 @@ def resolve_day(
         if new is not None:
             cells.setdefault((new.period_number, new.group_id), new)
 
+    # 교사 단위 변경은 반 단위 변경(교체·보강)까지 반영한 담당 교사에게 건다.
+    # 수업을 맞바꾼 교사가 출장을 가면 원래 자리가 아니라 옮긴 자리의 수업이 빠진다.
+    on_duty: dict[tuple[int, int], tuple[int, ...]] | None = None
     for change in todays:
+        if on_duty is None and change.scope != ChangeScope.group:
+            on_duty = {key: _on_duty(cell) for key, cell in cells.items()}
         for key, cell in cells.items():
-            if _matches(change, cell, parents):
+            if _matches(change, cell, parents, on_duty[key] if on_duty else ()):
                 cells[key] = _apply(cell, change)
 
     return [cells[k] for k in sorted(cells)]

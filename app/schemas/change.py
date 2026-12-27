@@ -1,5 +1,6 @@
 import datetime as dt
 import uuid
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -71,10 +72,60 @@ class CellRef(BaseModel):
     group_id: int
 
 
+class CheckedCellRef(CellRef):
+    version: str | None = Field(
+        None, max_length=500, description="보낸 값이 그 칸의 지금 version과 다르면 409"
+    )
+
+
 class CellSwap(BaseModel):
-    source: CellRef = Field(description="끌어온 칸")
-    target: CellRef = Field(description="놓은 칸. 비어 있으면 그 자리로 옮긴다")
+    source: CheckedCellRef = Field(description="끌어온 칸")
+    target: CheckedCellRef = Field(description="놓은 칸. 비어 있으면 그 자리로 옮긴다")
     memo: str | None = None
+
+
+class VersionedCellRef(CellRef):
+    version: str = Field(
+        max_length=500, description="저장하기 전 화면에 있던 version. 지금과 다르면 409"
+    )
+
+
+class SwapStep(BaseModel):
+    source: VersionedCellRef
+    target: VersionedCellRef
+
+
+class SwapBatch(BaseModel):
+    """차례로 적용하고 마지막 결과만 검사한다. 연쇄 교체는 중간에 잠깐 겹쳐도 된다."""
+
+    swaps: list[SwapStep] = Field(min_length=1, max_length=20)
+    memo: str | None = None
+
+
+class SwapTarget(BaseModel):
+    """고른 수업을 이 칸과 바꿀 수 있는지."""
+
+    date: dt.date
+    period_number: int
+    group_id: int
+    version: str
+    kind: Literal["swap", "move"] = Field(description="move는 빈 칸으로 옮기는 것")
+    ok: bool
+    reason: str | None = Field(description="안 되는 이유")
+
+
+class SwapChain(BaseModel):
+    """2단계 연쇄 교체. steps를 그대로 POST /changes/swap-batch에 보내면 된다."""
+
+    steps: list[SwapStep]
+
+
+class SwapCandidates(BaseModel):
+    source: VersionedCellRef
+    targets: list[SwapTarget] = Field(description="같은 주 같은 학급의 모든 칸 (날짜·교시 순)")
+    chains: list[SwapChain] = Field(
+        description="바로 바꿀 수 없는 칸에 다른 칸을 거쳐 넣는 방법. 같은 날끼리 먼저"
+    )
 
 
 class ChangeBatchRead(BaseModel):
