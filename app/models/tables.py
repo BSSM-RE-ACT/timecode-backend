@@ -250,6 +250,7 @@ class Group(Base):
     grade: Mapped[int | None] = small()  # 방과후 강좌가 전 학년 대상이면 비운다
     name: Mapped[str]
     home_room_id: Mapped[int | None] = fk("rooms.id")
+    homeroom_teacher_id: Mapped[int | None] = fk("teachers.id")  # 담임
     version: Mapped[int] = version()
 
 

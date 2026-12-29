@@ -34,3 +34,7 @@ class TimetableRead(BaseModel):
     start_date: dt.date
     end_date: dt.date
     days: list[TimetableDay]
+
+
+class MyTimetableRead(TimetableRead):
+    homeroom: NamedItem | None = Field(None, description="담임을 맡은 학급. 없으면 null")

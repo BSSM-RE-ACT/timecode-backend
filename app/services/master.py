@@ -233,6 +233,7 @@ def _read_roster(db: Session, rows: Sequence[Roster]) -> list[m.RosterRead]:
 def _check_group(db: Session, data: m.GroupWrite, old: Group | None) -> None:
     if data.home_room_id is not None and db.get(Room, data.home_room_id) is None:
         raise NotFoundError("교실을 찾을 수 없습니다")
+    _check_homeroom_teacher(db, data, old)
     if old is None or old.type == data.type:
         return
     linked = select(GroupParent.group_id).where(
@@ -240,6 +241,21 @@ def _check_group(db: Session, data: m.GroupWrite, old: Group | None) -> None:
     )
     if db.scalar(linked.limit(1)) is not None:
         raise ConflictError("소속반이 연결된 학급은 유형을 바꿀 수 없습니다")
+
+
+def _check_homeroom_teacher(db: Session, data: m.GroupWrite, old: Group | None) -> None:
+    teacher_id = data.homeroom_teacher_id
+    if teacher_id is None:
+        return
+    if data.type != GroupType.class_.value:
+        raise InvalidError("담임은 학급에만 지정할 수 있습니다")
+    if db.get(Teacher, teacher_id) is None:
+        raise NotFoundError("교사를 찾을 수 없습니다")
+    taken = select(Group.name).where(
+        Group.homeroom_teacher_id == teacher_id, Group.id != (old.id if old else 0)
+    )
+    if name := db.scalar(taken.limit(1)):
+        raise ConflictError(f"이미 {name} 담임인 교사입니다")
 
 
 def _home_room_days(db: Session, data: m.GroupWrite, old: Group | None) -> list[dt.date]:

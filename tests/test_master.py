@@ -235,6 +235,27 @@ def test_home_room_conflict(client: TestClient, seed: SimpleNamespace, db: Sessi
     patch(client, f"groups/{seed.g2.id}", {"home_room_id": 0, "version": 1}, 404)
 
 
+def test_homeroom_teacher(client: TestClient, seed: SimpleNamespace, db: Session) -> None:
+    g1, g2, t1 = f"groups/{seed.g1.id}", f"groups/{seed.g2.id}", seed.t1.id
+    made = patch(client, g1, {"homeroom_teacher_id": t1, "version": 1})
+    assert made["homeroom_teacher_id"] == t1
+    # 담임을 보내지 않은 수정은 담임을 그대로 둔다
+    assert patch(client, g1, {"name": "새 이름", "version": 2})["homeroom_teacher_id"] == t1
+
+    taken = patch(client, g2, {"homeroom_teacher_id": t1, "version": 1}, 409)
+    assert "새 이름 담임" in taken["detail"]
+    patch(client, g2, {"homeroom_teacher_id": 0, "version": 1}, 404)
+    major = {"code": "SW-B", "type": "major", "grade": 1, "name": "SW"}
+    post(client, "groups", {**major, "homeroom_teacher_id": seed.t2.id}, 422)
+    delete(client, f"teachers/{t1}", 409)
+
+    assert (
+        patch(client, g1, {"homeroom_teacher_id": None, "version": 3})["homeroom_teacher_id"]
+        is None
+    )
+    patch(client, g2, {"homeroom_teacher_id": t1, "version": 1})
+
+
 def test_roster(client: TestClient, seed: SimpleNamespace, db: Session) -> None:
     body = {"email": " New@BSSM.hs.kr", "name": "새사람", "kind": "teacher"}
     made = post(client, "roster", body)

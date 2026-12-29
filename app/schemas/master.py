@@ -181,6 +181,7 @@ class GroupWrite(Write):
     grade: int = Field(ge=1, le=3)
     name: Name
     home_room_id: int | None = None
+    homeroom_teacher_id: int | None = Field(None, description="담임. 내 수업에서 이 반도 함께 본다")
 
 
 class GroupPatch(Patch):
@@ -189,6 +190,7 @@ class GroupPatch(Patch):
     grade: int | None = Field(None, ge=1, le=3)
     name: Name | None = None
     home_room_id: int | None = None
+    homeroom_teacher_id: int | None = None
 
 
 class GroupRead(Versioned):
@@ -198,6 +200,7 @@ class GroupRead(Versioned):
     grade: int
     name: str
     home_room_id: int | None
+    homeroom_teacher_id: int | None
 
 
 # ---------- 교직원 ----------

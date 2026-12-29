@@ -11,8 +11,8 @@ from app.api.deps import DbDep, get_viewer
 from app.core.periods import LAST_PERIOD
 from app.core.rate_limit import limit_anonymous
 from app.core.security import CurrentUser, get_current_user
-from app.models.tables import Roster, RosterKind, Teacher, User
-from app.schemas.timetable import TimetableRead
+from app.models.tables import Group, GroupType, Roster, RosterKind, Teacher, User
+from app.schemas.timetable import MyTimetableRead, NamedItem, TimetableRead
 from app.services.timetable_read import TARGET_MODELS, Target, read_days
 
 router = APIRouter(prefix="/timetable", tags=["timetable"])
@@ -68,6 +68,16 @@ def own_teacher_ids(db: Session, user: CurrentUser) -> list[int]:
     )
 
 
+def homeroom_of(db: Session, teacher_id: int) -> NamedItem | None:
+    row = db.execute(
+        select(Group.id, Group.name)
+        .where(Group.homeroom_teacher_id == teacher_id, Group.type == GroupType.class_)
+        .order_by(Group.id)
+        .limit(1)
+    ).first()
+    return NamedItem(id=row.id, name=row.name) if row else None
+
+
 def timetable_response(
     target: Target,
     target_ids: Collection[int],
@@ -120,7 +130,7 @@ def my_timetable(
     user: Annotated[CurrentUser, Depends(get_current_user)],
     week: Week = None,
     day: Day = None,
-) -> TimetableRead:
+) -> MyTimetableRead:
     if "teacher" not in user.roles:
         raise HTTPException(403, "교사 계정으로 로그인해야 합니다.")
     teacher_ids = own_teacher_ids(db, user)
@@ -129,7 +139,8 @@ def my_timetable(
     if len(teacher_ids) > 1:
         raise HTTPException(409, "교사 명단에 중복 연결이 있습니다.")
     start, end = date_range(week, day)
-    return timetable_response("teachers", teacher_ids, response, db, start, end, True)
+    lessons = timetable_response("teachers", teacher_ids, response, db, start, end, True)
+    return MyTimetableRead(**dict(lessons), homeroom=homeroom_of(db, teacher_ids[0]))
 
 
 @router.get("/custom", responses={429: ERRORS[429], 503: ERRORS[503]})
