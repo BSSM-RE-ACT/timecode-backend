@@ -205,6 +205,14 @@ def test_login_state_controls_names(reader: TestClient, monkeypatch: pytest.Monk
     assert my_schedule.status_code == 200
     assert my_schedule.headers["Cache-Control"] == "private, no-store"
     assert my_schedule.json()["days"][0]["cells"] == [cell]
+    assert my_schedule.json()["homeroom"] is None
+
+    # 담임이면 내 수업과 함께 볼 반을 알려 준다
+    with auth.SessionLocal.begin() as db:
+        db.get(Group, 1).homeroom_teacher_id = 2
+    mine = reader.get("/api/timetable/me", params=params).json()
+    assert mine["homeroom"] == {"id": 1, "name": "1반"}
+    assert "homeroom" not in reader.get("/api/timetable/teachers/2", params=params).json()
 
     # A changed roster link must be revalidated before returning a personal timetable.
     with auth.SessionLocal.begin() as db:

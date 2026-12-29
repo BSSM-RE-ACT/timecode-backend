@@ -3584,7 +3584,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TimetableRead"
+                  "$ref": "#/components/schemas/MyTimetableRead"
                 }
               }
             }
@@ -9576,6 +9576,17 @@
               }
             ],
             "title": "Home Room Id"
+          },
+          "homeroom_teacher_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Homeroom Teacher Id"
           }
         },
         "type": "object",
@@ -9625,6 +9636,17 @@
               }
             ],
             "title": "Home Room Id"
+          },
+          "homeroom_teacher_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Homeroom Teacher Id"
           }
         },
         "type": "object",
@@ -9635,7 +9657,8 @@
           "type",
           "grade",
           "name",
-          "home_room_id"
+          "home_room_id",
+          "homeroom_teacher_id"
         ],
         "title": "GroupRead"
       },
@@ -9689,6 +9712,18 @@
               }
             ],
             "title": "Home Room Id"
+          },
+          "homeroom_teacher_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Homeroom Teacher Id",
+            "description": "담임. 내 수업에서 이 반도 함께 본다"
           }
         },
         "type": "object",
@@ -10539,6 +10574,45 @@
           "hourly"
         ],
         "title": "Metrics"
+      },
+      "MyTimetableRead": {
+        "properties": {
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/TimetableDay"
+            },
+            "type": "array",
+            "title": "Days"
+          },
+          "homeroom": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NamedItem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "담임을 맡은 학급. 없으면 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start_date",
+          "end_date",
+          "days"
+        ],
+        "title": "MyTimetableRead"
       },
       "NamedItem": {
         "properties": {
