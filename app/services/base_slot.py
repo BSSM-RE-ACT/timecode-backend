@@ -56,7 +56,7 @@ def to_read(db: Session, slots: Sequence[BaseSlot]) -> list[BaseSlotRead]:
     ]
 
 
-def _set_links(
+def set_links(
     db: Session, slot_id: int, group_ids: list[int] | None, teacher_ids: list[int] | None
 ) -> None:
     if group_ids is not None:
@@ -179,7 +179,7 @@ def create_slot(db: Session, data: BaseSlotCreate, user_id: int) -> BaseSlotRead
     def write() -> BaseSlotRead:
         db.add(slot)
         flush(db)
-        _set_links(db, slot.id, data.group_ids, data.teacher_ids)
+        set_links(db, slot.id, data.group_ids, data.teacher_ids)
         flush(db)
         return to_read(db, [slot])[0]
 
@@ -200,7 +200,7 @@ def update_slot(db: Session, slot_id: int, data: BaseSlotUpdate, user_id: int) -
             setattr(slot, key, value)
         _check(slot)
         slot.version += 1
-        _set_links(db, slot.id, data.group_ids, data.teacher_ids)
+        set_links(db, slot.id, data.group_ids, data.teacher_ids)
         flush(db)
         return to_read(db, [slot])[0]
 
@@ -247,7 +247,7 @@ def save_slot(
             setattr(slot, key, value)
         slot.version += 1
     flush(db)
-    _set_links(db, slot.id, group_ids, teacher_ids)
+    set_links(db, slot.id, group_ids, teacher_ids)
     flush(db)
     write_log(
         db,

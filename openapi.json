@@ -810,6 +810,58 @@
         }
       }
     },
+    "/api/base-slots/rooms": {
+      "post": {
+        "tags": [
+          "base-slots"
+        ],
+        "summary": "Save Rooms",
+        "description": "고른 칸의 교실만 그 날부터 매주 바꾼다. 교실이 겹치면 409.",
+        "operationId": "save_rooms_api_base_slots_rooms_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomsWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomsSaved"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "시간표 충돌 또는 동시 수정",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/changes": {
       "get": {
         "tags": [
@@ -11460,6 +11512,51 @@
         ],
         "title": "RoomWrite"
       },
+      "RoomsSaved": {
+        "properties": {
+          "batch_id": {
+            "type": "integer",
+            "title": "Batch Id",
+            "description": "업로드처럼 이력에서 한 번에 되돌릴 수 있다"
+          },
+          "changed": {
+            "type": "integer",
+            "title": "Changed",
+            "description": "교실이 실제로 바뀐 칸 수"
+          }
+        },
+        "type": "object",
+        "required": [
+          "batch_id",
+          "changed"
+        ],
+        "title": "RoomsSaved"
+      },
+      "RoomsWrite": {
+        "properties": {
+          "effective_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Effective From"
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/SlotRoom"
+            },
+            "type": "array",
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Slots"
+          }
+        },
+        "type": "object",
+        "required": [
+          "effective_from",
+          "slots"
+        ],
+        "title": "RoomsWrite",
+        "description": "고른 칸의 교실만 effective_from부터 매주 바꾼다. 그 전 시간표는 그대로 남는다."
+      },
       "RosterKind": {
         "type": "string",
         "enum": [
@@ -11852,6 +11949,39 @@
           "period_number"
         ],
         "title": "SlotPosition"
+      },
+      "SlotRoom": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+          },
+          "room_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Id",
+            "description": "비면 그룹 홈교실"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "room_id"
+        ],
+        "title": "SlotRoom"
       },
       "SlotVersion": {
         "properties": {

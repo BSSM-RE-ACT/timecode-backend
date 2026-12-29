@@ -9,11 +9,13 @@ from app.schemas.base_slot import (
     BaseSlotUpdate,
     PlanSaved,
     PlanWrite,
+    RoomsSaved,
+    RoomsWrite,
 )
 from app.schemas.common import Version
 from app.schemas.issue import ConflictResponse
+from app.services import base_rooms, term_plan
 from app.services import base_slot as service
-from app.services import term_plan
 
 router = APIRouter(prefix="/base-slots", tags=["base-slots"])
 CONFLICT: dict[int | str, dict[str, Any]] = {
@@ -53,6 +55,14 @@ def create_base_slot(data: BaseSlotCreate, db: DbDep, user: EditorDep) -> BaseSl
 def save_plan(data: PlanWrite, db: DbDep, user: EditorDep) -> PlanSaved:
     """새 학기 시간표를 한 번에 저장한다. 고른 학급의 정규 수업만 바뀌고 방과후는 그대로다."""
     return term_plan.save_plan(db, data, user.id)
+
+
+@router.post(
+    "/rooms", response_model=RoomsSaved, status_code=status.HTTP_201_CREATED, responses=CONFLICT
+)
+def save_rooms(data: RoomsWrite, db: DbDep, user: EditorDep) -> RoomsSaved:
+    """고른 칸의 교실만 그 날부터 매주 바꾼다. 교실이 겹치면 409."""
+    return base_rooms.save_rooms(db, data, user.id)
 
 
 @router.patch("/{slot_id}", response_model=BaseSlotRead, responses=CONFLICT)
