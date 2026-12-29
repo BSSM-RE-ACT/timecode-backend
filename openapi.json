@@ -3104,6 +3104,257 @@
         }
       }
     },
+    "/api/admin/staff": {
+      "get": {
+        "tags": [
+          "master"
+        ],
+        "summary": "List Staff",
+        "operationId": "list_staff_api_admin_staff_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StaffRead"
+                  },
+                  "type": "array",
+                  "title": "Response List Staff Api Admin Staff Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Create Staff",
+        "operationId": "create_staff_api_admin_staff_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/staff/{key}": {
+      "put": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Update Staff",
+        "description": "통째로 교체한다. 이메일을 비우면 명단에서 빠져 로그인할 수 없다.",
+        "operationId": "update_staff_api_admin_staff__key__put",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Delete Staff",
+        "operationId": "delete_staff_api_admin_staff__key__delete",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "teacher_version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Teacher Version"
+            }
+          },
+          {
+            "name": "roster_version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Roster Version"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/staff/{roster_id}/level": {
+      "put": {
+        "tags": [
+          "master"
+        ],
+        "summary": "Set Level",
+        "description": "첫 로그인 전에도 지정할 수 있다.",
+        "operationId": "set_level_api_admin_staff__roster_id__level_put",
+        "parameters": [
+          {
+            "name": "roster_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Roster Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LevelWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정, 중복, 다른 데이터가 쓰는 중, 또는 시간표 충돌"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/afterschool/courses": {
       "get": {
         "tags": [
@@ -9763,6 +10014,24 @@
         ],
         "title": "LessonRead"
       },
+      "LevelWrite": {
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "none",
+              "admin",
+              "super_admin"
+            ],
+            "title": "Level"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level"
+        ],
+        "title": "LevelWrite"
+      },
       "LockCreate": {
         "properties": {
           "date": {
@@ -11135,6 +11404,255 @@
           "version"
         ],
         "title": "SlotVersion"
+      },
+      "StaffEdit": {
+        "properties": {
+          "teacher_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0,
+                "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teacher Version"
+          },
+          "roster_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0,
+                "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roster Version"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 254,
+                "pattern": "^[^\\s@]+@[^\\s@]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email",
+            "description": "비면 로그인할 수 없다. 직원은 필수"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RosterKind"
+          },
+          "subjects": {
+            "items": {
+              "type": "string",
+              "maxLength": 50,
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Subjects",
+            "description": "담당 과목. 교사만",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind"
+        ],
+        "title": "StaffEdit"
+      },
+      "StaffRead": {
+        "properties": {
+          "teacher_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0,
+                "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teacher Version"
+          },
+          "roster_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0,
+                "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roster Version"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "수정·삭제할 때 쓰는 값. 교사면 t{id}, 명단만 있으면 r{id}"
+          },
+          "teacher_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teacher Id"
+          },
+          "roster_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roster Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RosterKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "명단에 없는 루트 관리자는 null"
+          },
+          "subjects": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Subjects"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "none",
+              "admin",
+              "super_admin"
+            ],
+            "title": "Level"
+          },
+          "root": {
+            "type": "boolean",
+            "title": "Root",
+            "description": "환경변수 루트 관리자. 권한을 바꿀 수 없다"
+          },
+          "logged_in": {
+            "type": "boolean",
+            "title": "Logged In"
+          },
+          "last_login_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "teacher_id",
+          "roster_id",
+          "name",
+          "email",
+          "kind",
+          "subjects",
+          "level",
+          "root",
+          "logged_in",
+          "last_login_at"
+        ],
+        "title": "StaffRead"
+      },
+      "StaffWrite": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 254,
+                "pattern": "^[^\\s@]+@[^\\s@]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email",
+            "description": "비면 로그인할 수 없다. 직원은 필수"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RosterKind"
+          },
+          "subjects": {
+            "items": {
+              "type": "string",
+              "maxLength": 50,
+              "minLength": 1
+            },
+            "type": "array",
+            "title": "Subjects",
+            "description": "담당 과목. 교사만",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind"
+        ],
+        "title": "StaffWrite"
       },
       "SubjectPatch": {
         "properties": {

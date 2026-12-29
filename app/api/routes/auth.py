@@ -20,6 +20,7 @@ from pydantic import BaseModel, StrictBool
 from redis.exceptions import RedisError
 from sqlalchemy import delete, func, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import SessionLocal
@@ -247,6 +248,29 @@ def google_identity(id_token: str, nonce: str) -> dict:
     return {"email": email.strip().lower(), "hd": claims.get("hd"), "subject": subject}
 
 
+def claim_pending_user(db: Session, email: str, subject: str) -> None:
+    """첫 로그인 전에 권한만 지정해 둔 사용자(google_subject 없음)를 지금 로그인한 계정에 잇는다."""
+    pending = db.execute(
+        text(
+            "SELECT id, roles FROM users "
+            "WHERE google_subject IS NULL AND lower(email) = :email FOR UPDATE"
+        ),
+        {"email": email},
+    ).one_or_none()
+    if pending is None:
+        return
+    # 학교 이메일이 바뀐 사람은 이미 계정이 있다. 새 이메일에 지정한 권한만 옮긴다.
+    moved = db.execute(
+        text("UPDATE users SET roles = :roles WHERE google_subject = :subject RETURNING id"),
+        {"roles": pending.roles, "subject": subject},
+    ).one_or_none()
+    if moved is None:
+        query = "UPDATE users SET google_subject = :subject WHERE id = :id"
+        db.execute(text(query), {"subject": subject, "id": pending.id})
+    else:
+        db.execute(text("DELETE FROM users WHERE id = :id"), {"id": pending.id})
+
+
 def load_account(
     identity: dict, *, accept_consent: bool = False, sync_profile: bool = False
 ) -> dict:
@@ -274,6 +298,9 @@ def load_account(
             )
             if not is_root and (roster is None or roster["kind"] not in ("teacher", "staff")):
                 raise LoginError("not_in_roster", "교직원 명단에 등록되지 않았습니다.")
+
+            if sync_profile:
+                claim_pending_user(db, email, subject)
 
             if accept_consent:
                 db.execute(
