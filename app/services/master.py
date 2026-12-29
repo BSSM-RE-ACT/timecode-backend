@@ -395,6 +395,7 @@ def _apply(
     data: Any,
     user_id: int,
     write: Callable[[], Row | None],
+    commit: bool,
 ) -> Any:
     """write를 실행하고, 시간표에 새로 겹치는 수업이 생기면 전부 취소한다."""
     days = sorted(set(r.days(db, data, row))) if r.days else []
@@ -420,7 +421,7 @@ def _apply(
         before=before,
         after=after,
     )
-    flush(db, commit=True)
+    flush(db, commit=commit)
     return after
 
 
@@ -435,14 +436,17 @@ def _fill(db: Session, row: Row, data: BaseModel) -> Row:
     return row
 
 
-def create(db: Session, r: Resource, data: m.Write, user_id: int) -> Any:
+# commit=False: 여러 항목을 한 트랜잭션으로 저장할 때. 부른 쪽이 커밋한다.
+def create(db: Session, r: Resource, data: m.Write, user_id: int, *, commit: bool = True) -> Any:
     lock_base(db)
     if r.check:
         r.check(db, data, None)
-    return _apply(db, r, None, data, user_id, lambda: _fill(db, r.model(), data))
+    return _apply(db, r, None, data, user_id, lambda: _fill(db, r.model(), data), commit)
 
 
-def edit(db: Session, r: Resource, key: Key, patch: m.Patch, user_id: int) -> Any:
+def edit(
+    db: Session, r: Resource, key: Key, patch: m.Patch, user_id: int, *, commit: bool = True
+) -> Any:
     row = _open(db, r, key, patch.version)
     current = _read(db, r, [row])[0].model_dump()
     values = patch.model_dump(exclude_unset=True, exclude={"version"})
@@ -458,7 +462,7 @@ def edit(db: Session, r: Resource, key: Key, patch: m.Patch, user_id: int) -> An
         row.version += 1
         return _fill(db, row, data)
 
-    return _apply(db, r, row, data, user_id, write)
+    return _apply(db, r, row, data, user_id, write, commit)
 
 
 def _message(e: ValidationError) -> str:
@@ -468,7 +472,15 @@ def _message(e: ValidationError) -> str:
     return "필수 값이 비었거나 형식이 맞지 않습니다"
 
 
-def remove(db: Session, r: Resource, key: Key, version: int | None, user_id: int) -> None:
+def remove(
+    db: Session,
+    r: Resource,
+    key: Key,
+    version: int | None,
+    user_id: int,
+    *,
+    commit: bool = True,
+) -> None:
     row = _open(db, r, key, version)
 
     def write() -> None:
@@ -479,7 +491,7 @@ def remove(db: Session, r: Resource, key: Key, version: int | None, user_id: int
     # 지울 때 겹침이 생길 수 있는 것은 날짜가 키인 휴일·교시표뿐이다
     data = r.write.model_construct(home_room_id=None)
     try:
-        _apply(db, r, row, data, user_id, write)
+        _apply(db, r, row, data, user_id, write, commit)
     except ConflictError as e:
         if isinstance(e.__cause__, IntegrityError):
             raise ConflictError("다른 데이터가 쓰고 있어 지울 수 없습니다") from e

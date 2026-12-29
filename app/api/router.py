@@ -17,6 +17,7 @@ from app.api.routes import (
     imports,
     master,
     ops,
+    staff,
     subscriptions,
     targets,
     timetable,
@@ -38,6 +39,7 @@ api_router.include_router(auth.admin_router)
 api_router.include_router(base_slots.router, dependencies=writes)
 api_router.include_router(changes.router, dependencies=writes)
 api_router.include_router(master.router, dependencies=writes)
+api_router.include_router(staff.router, dependencies=writes)
 api_router.include_router(afterschool.router, dependencies=writes)
 api_router.include_router(timetable.router)
 api_router.include_router(targets.router)

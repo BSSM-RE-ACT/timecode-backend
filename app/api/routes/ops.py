@@ -6,7 +6,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from redis.exceptions import RedisError
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 
 from app.api.deps import DbDep
 from app.api.routes.health import health_deep
@@ -31,6 +31,7 @@ from app.models.tables import (
 from app.services.backup import Backup, list_backups, request_backup, request_restore_test
 from app.services.common import write_log
 from app.services.maintenance import KEY, Maintenance, current, lock, require_writable
+from app.services.staff import change_roles
 from mcp_server.tokens import issue_record
 
 super_admin = require_role("super_admin", admin_session=True)
@@ -161,36 +162,9 @@ def set_roles(user_id: int, body: Roles, db: DbDep, actor: Actor) -> UserView:
     user = db.get(User, user_id, with_for_update=True)
     if not user:
         raise HTTPException(404, "사용자가 없습니다.")
-    if user.email.lower() in get_settings().root_admins or actor.id == user.id:
-        raise HTTPException(409, "본인 및 환경변수 루트 권한은 변경할 수 없습니다.")
-    previous = set(user.roles) & {"admin", "super_admin"}
-    user.roles = sorted((set(user.roles) - previous) | set(body.roles))
-    if previous and not body.roles:
-        revoked = db.scalars(
-            update(ApiToken)
-            .where(
-                ApiToken.user_id == user.id,
-                ApiToken.scope == "import",
-                ApiToken.revoked_at.is_(None),
-            )
-            .values(revoked_at=func.now())
-            .returning(ApiToken.id)
-        )
-        for token_id in revoked:
-            write_log(
-                db, entity="api_tokens", entity_id=token_id, action="revoke", user_id=actor.id
-            )
+    change_roles(db, user, body.roles, actor.id)
     db.flush()
     after = view(*db.execute(user_rows().where(User.id == user.id)).one())
-    write_log(
-        db,
-        entity="users",
-        entity_id=user.id,
-        action="roles",
-        user_id=actor.id,
-        before=Roles(roles=sorted(previous)),
-        after=body,
-    )
     db.commit()
     return after
 
