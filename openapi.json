@@ -5815,6 +5815,250 @@
         }
       }
     },
+    "/api/feedback": {
+      "post": {
+        "tags": [
+          "feedback"
+        ],
+        "summary": "Send Feedback",
+        "description": "로그인 없이 보낸다. 보낸 사람 정보는 저장하지 않는다.",
+        "operationId": "send_feedback_api_feedback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "429": {
+            "description": "요청 한도 초과"
+          },
+          "503": {
+            "description": "점검 중 또는 요청 제한 저장소 사용 불가"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/feedback": {
+      "get": {
+        "tags": [
+          "feedback"
+        ],
+        "summary": "List Feedback",
+        "description": "최신순.",
+        "operationId": "list_feedback_api_admin_feedback_get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/FeedbackKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "done",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Done"
+            }
+          },
+          {
+            "name": "before_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "더 보기: 앞서 받은 마지막 id",
+              "title": "Before Id"
+            },
+            "description": "더 보기: 앞서 받은 마지막 id"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FeedbackRead"
+                  },
+                  "title": "Response List Feedback Api Admin Feedback Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/feedback/{feedback_id}": {
+      "patch": {
+        "tags": [
+          "feedback"
+        ],
+        "summary": "Update Feedback",
+        "operationId": "update_feedback_api_admin_feedback__feedback_id__patch",
+        "parameters": [
+          {
+            "name": "feedback_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Feedback Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "동시 수정"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "feedback"
+        ],
+        "summary": "Delete Feedback",
+        "operationId": "delete_feedback_api_admin_feedback__feedback_id__delete",
+        "parameters": [
+          {
+            "name": "feedback_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Feedback Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다",
+              "title": "Version"
+            },
+            "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "동시 수정"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/timetable/board": {
       "get": {
         "tags": [
@@ -8904,6 +9148,156 @@
           "message"
         ],
         "title": "ErrorView"
+      },
+      "FeedbackCreate": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/FeedbackKind"
+          },
+          "page": {
+            "type": "string",
+            "enum": [
+              "today",
+              "weekly",
+              "teachers",
+              "rooms",
+              "compare",
+              "ask",
+              "free",
+              "me",
+              "login",
+              "other"
+            ],
+            "title": "Page",
+            "description": "어느 화면에 대한 피드백인지"
+          },
+          "situation": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Situation",
+            "description": "무엇을 하던 중이었는지",
+            "default": ""
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Detail",
+            "description": "생긴 일이나 불편한 점"
+          },
+          "expected": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Expected",
+            "description": "바라는 모습",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "page",
+          "detail"
+        ],
+        "title": "FeedbackCreate",
+        "description": "필수 질문: bug=situation·detail·expected, idea=detail·expected, etc=detail.\n\n필수 질문의 답은 10자 이상, 서로 다른 글자 5개 이상이어야 한다."
+      },
+      "FeedbackKind": {
+        "type": "string",
+        "enum": [
+          "bug",
+          "idea",
+          "etc"
+        ],
+        "title": "FeedbackKind"
+      },
+      "FeedbackPatch": {
+        "properties": {
+          "done": {
+            "type": "boolean",
+            "title": "Done"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "낙관적 잠금용. 조회한 값을 그대로 보낸다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "done",
+          "version"
+        ],
+        "title": "FeedbackPatch"
+      },
+      "FeedbackRead": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FeedbackKind"
+          },
+          "page": {
+            "type": "string",
+            "title": "Page"
+          },
+          "situation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Situation"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected"
+          },
+          "done": {
+            "type": "boolean",
+            "title": "Done",
+            "description": "관리자가 처리했다고 표시했는지"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "page",
+          "situation",
+          "detail",
+          "expected",
+          "done",
+          "version",
+          "created_at"
+        ],
+        "title": "FeedbackRead"
       },
       "FreeRoom": {
         "properties": {

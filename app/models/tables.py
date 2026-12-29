@@ -118,6 +118,12 @@ class BackupKind(enum.StrEnum):
     restore_test = "restore_test"
 
 
+class FeedbackKind(enum.StrEnum):
+    bug = "bug"  # 오류
+    idea = "idea"  # 제안
+    etc = "etc"  # 기타
+
+
 # ========== 사람 (교직원만) ==========
 class Roster(Base):
     """교직원 명단 (로그인 허용 목록)"""
@@ -446,3 +452,18 @@ class SystemSetting(Base):
     __tablename__ = "system_settings"
     key: Mapped[str] = mapped_column(primary_key=True)
     value: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+
+
+class Feedback(Base):
+    """사용자 피드백. 누가 썼는지(이름·반·IP)는 저장하지 않는다."""
+
+    __tablename__ = "feedbacks"
+    id: Mapped[int] = pk()
+    kind: Mapped[FeedbackKind] = pg_enum(FeedbackKind)
+    page: Mapped[str]  # 어느 화면 (schemas/feedback.py Page)
+    situation: Mapped[str | None] = mapped_column(Text)  # 무엇을 하던 중이었는지
+    detail: Mapped[str] = mapped_column(Text)  # 생긴 일, 불편한 점
+    expected: Mapped[str | None] = mapped_column(Text)  # 바라는 모습
+    done: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    version: Mapped[int] = version()
+    created_at: Mapped[dt.datetime] = now()

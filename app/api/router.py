@@ -10,6 +10,7 @@ from app.api.routes import (
     board,
     changes,
     compare,
+    feedback,
     free,
     health,
     history,
@@ -46,6 +47,8 @@ api_router.include_router(history.router, dependencies=writes)
 api_router.include_router(ops.router)
 api_router.include_router(ops.public)
 api_router.include_router(subscriptions.router, dependencies=writes)
+api_router.include_router(feedback.router, dependencies=writes)
+api_router.include_router(feedback.admin_router, dependencies=writes)
 api_router.include_router(board.router)
 api_router.include_router(free.router)
 api_router.include_router(compare.router)

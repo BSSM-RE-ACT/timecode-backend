@@ -20,14 +20,15 @@ return {count, ttl}
 """
 
 
-def limit_anonymous(request: Request, scope: str) -> None:
+def limit_anonymous(request: Request, scope: str, per_min: int | None = None) -> None:
+    """per_min을 비우면 조회용 기본 한도."""
     # Uvicorn sets request.client from proxy headers only for configured trusted peers.
     address = request.client.host if request.client else "unknown"
     try:
         count, ttl = redis_client.eval(RATE_LIMIT, 1, f"rate:{scope}:{address}", WINDOW_MS)
     except RedisError as exc:
         raise HTTPException(503, "요청 제한을 확인할 수 없습니다.") from exc
-    if count > get_settings().rate_limit_ip_per_min:
+    if count > (per_min or get_settings().rate_limit_ip_per_min):
         raise HTTPException(
             429,
             "요청이 너무 많습니다. 잠시 뒤 다시 시도하세요.",
