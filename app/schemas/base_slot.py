@@ -71,3 +71,19 @@ class PlanSaved(BaseModel):
     batch_id: int = Field(description="업로드처럼 이력에서 한 번에 되돌릴 수 있다")
     created: int
     replaced: int
+
+
+class SlotRoom(SlotVersion):
+    room_id: int | None = Field(description="비면 그룹 홈교실")
+
+
+class RoomsWrite(BaseModel):
+    """고른 칸의 교실만 effective_from부터 매주 바꾼다. 그 전 시간표는 그대로 남는다."""
+
+    effective_from: dt.date
+    slots: list[SlotRoom] = Field(min_length=1, max_length=2000)
+
+
+class RoomsSaved(BaseModel):
+    batch_id: int = Field(description="업로드처럼 이력에서 한 번에 되돌릴 수 있다")
+    changed: int = Field(description="교실이 실제로 바뀐 칸 수")
