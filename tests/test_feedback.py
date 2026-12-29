@@ -92,7 +92,9 @@ def test_admin_flow(client, db):
     assert client.delete(url, params={"version": 1}).status_code == 409
     assert client.delete(url, params={"version": 2}).status_code == 204
     assert client.delete(url, params={"version": 2}).status_code == 404
-    logs = db.scalars(select(ChangeLog).where(ChangeLog.entity == "feedbacks")).all()
+    logs = db.scalars(
+        select(ChangeLog).where(ChangeLog.entity == "feedbacks").order_by(ChangeLog.id)
+    ).all()
     assert [log.action for log in logs] == ["update", "delete"]
     # 지운 글의 본문이 이력에 남지 않는다
     assert all(BUG["detail"] not in str((log.before, log.after)) for log in logs)
