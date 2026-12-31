@@ -123,6 +123,17 @@ def test_swap_pair_moves_classes() -> None:
     assert (c[(2, G1)].subject_id, c[(2, G1)].teacher_ids) == (MATH, (KIM,))
 
 
+def test_lesson_added_to_cancelled_cell_uses_own_room() -> None:
+    """휴강한 칸에 새 수업을 넣으면 원래 수업의 특별실이 아니라 홈교실(None)에서 한다."""
+    slots = [Slot(1, MATH, [G1], [KIM], room_id=ROOM_A)]
+    off = Chg(ChangeType.cancel, ChangeScope.group, 1, group_id=G1)
+    add = Chg(ChangeType.substitute, ChangeScope.group, 1, group_id=G1,
+              subject_id=ENGLISH, new_teacher_id=PARK)  # fmt: skip
+    assert resolve_day(MON, slots, [off, add])[0].room_id is None
+    # 휴강이 아니면 과목을 바꿔도 교실은 그대로다
+    assert resolve_day(MON, slots, [add])[0].room_id == ROOM_A
+
+
 def test_change_on_empty_period_adds_cell() -> None:
     sub = Chg(ChangeType.substitute, ChangeScope.group, 5, group_id=G1,
               subject_id=ENGLISH, new_teacher_id=PARK)  # fmt: skip

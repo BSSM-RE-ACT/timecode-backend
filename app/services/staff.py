@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.security import CurrentUser
-from app.models.tables import ApiToken, LoginLog, Roster, RosterKind, Teacher, User
+from app.models.tables import ApiToken, Group, LoginLog, Roster, RosterKind, Teacher, User
 from app.schemas import master as m
 from app.schemas.staff import Level, StaffEdit, StaffRead, StaffVersions, StaffWrite
 from app.services import master
@@ -229,6 +229,9 @@ def save(db: Session, key: str | None, data: StaffWrite, actor: CurrentUser) -> 
 
 
 def _remove_teacher(db: Session, teacher: Teacher, actor: CurrentUser, in_use: str) -> None:
+    code = db.scalar(select(Group.code).where(Group.homeroom_teacher_id == teacher.id).limit(1))
+    if code is not None:
+        raise ConflictError(f"{code} 담임으로 등록되어 있습니다. 학급에서 담임을 먼저 바꾸세요")
     try:
         master.remove(db, TEACHERS, teacher.id, teacher.version, actor.id, commit=False)
     except ConflictError as e:
