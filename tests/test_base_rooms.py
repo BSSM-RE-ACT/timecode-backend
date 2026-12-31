@@ -109,6 +109,25 @@ def test_room_taken_saves_nothing(client: TestClient, seed: SimpleNamespace, db:
     assert client.post(ROOMS, json=body).status_code == 201
 
 
+def test_revert_checks_rooms(client: TestClient, seed: SimpleNamespace) -> None:
+    """그사이 비운 교실에 다른 반이 들어왔으면 되돌리지 않는다."""
+    slot = add(client, seed, room_id=seed.room.id)
+    batch = client.post(ROOMS, json=rooms(None, slot)).json()["batch_id"]
+    add(
+        client,
+        seed,
+        group_ids=[seed.g2.id],
+        teacher_ids=[seed.t2.id],
+        room_id=seed.room.id,
+        effective_from=APRIL,
+    )
+    before = current(client, seed)
+    res = client.post(f"/api/admin/import/{batch}/revert")
+    assert res.status_code == 409
+    assert {c["code"] for c in res.json()["conflicts"]} == {"room_double"}
+    assert current(client, seed) == before
+
+
 def test_rejected(client: TestClient, seed: SimpleNamespace) -> None:
     slot = add(client, seed, effective_to="2099-03-31")
     room = seed.room.id

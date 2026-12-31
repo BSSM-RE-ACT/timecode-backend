@@ -110,6 +110,16 @@ def test_kind_change(client: TestClient, seed: SimpleNamespace, db: Session) -> 
     assert "수업이 있어" in remove(client, busy, 409)["detail"]
 
 
+def test_homeroom_teacher_is_explained(
+    client: TestClient, seed: SimpleNamespace, db: Session
+) -> None:
+    person = call(client, "POST", "", NEW, 201)
+    seed.g1.homeroom_teacher_id = person["teacher_id"]
+    db.commit()
+    assert f"{seed.g1.code} 담임" in remove(client, person, 409)["detail"]
+    assert f"{seed.g1.code} 담임" in put(client, person, 409, kind="staff")["detail"]
+
+
 def test_level_before_first_login(boss: TestClient, auth_db: Session) -> None:  # noqa: F811
     person = call(boss, "POST", "", NEW, 201)
     assert level(boss, person, "admin")["level"] == "admin"

@@ -2,7 +2,7 @@
 
 import datetime as dt
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, tuple_
@@ -25,6 +25,7 @@ from app.services.common import (
 )
 from app.services.guard import compare, lock_base, lock_days, reject, slot_days, split, take
 from app.services.restore import DAYS, StaleError, read_all, restore, same
+from app.services.swap_unit import covered, linked, move_of
 from app.services.workbook_import import lock_tables
 
 ENTITIES = ("change", "base_slot", "slot_lock", "holiday", "day_schedule")
@@ -108,6 +109,19 @@ def _pair(log: ChangeLog) -> str | None:
     return (log.after or log.before or {}).get("swap_pair_id") if log.entity == "change" else None
 
 
+def _covered(db: Session, units: Mapping[int, Sequence[ChangeLog]]) -> set[int]:
+    """그 칸에 나중에 다른 변경이 걸려, 지우거나 되살리면 수업이 어긋나는 묶음."""
+    moved = {
+        key: {
+            x.entity_id: x.after or x.before or {}
+            for x in unit
+            if _pair(x) and (x.before is None or x.after is None)
+        }
+        for key, unit in units.items()
+    }
+    return covered(db, moved)
+
+
 def _is_course(log: ChangeLog) -> bool:
     """방과후 강좌 편성. 두 교시와 과목·강좌가 함께 저장돼 따로 되돌리면 어긋난다."""
     slot = log.after or log.before or {}
@@ -115,7 +129,7 @@ def _is_course(log: ChangeLog) -> bool:
 
 
 def _units(db: Session, logs: Sequence[ChangeLog]) -> dict[int, list[ChangeLog]]:
-    """이력 id → 같이 되돌릴 이력들. 교체 2건과 방과후 편성은 한 묶음이다."""
+    """이력 id → 같이 되돌릴 이력들. 이어진 교체와 방과후 편성은 한 묶음이다."""
     ops = {log.op_id for log in logs if log.op_id is not None}
     # 작업 번호가 없던 때의 이력은 같은 트랜잭션(= 같은 시각)에 쓴 것을 묶는다
     times = {log.created_at for log in logs if log.op_id is None and _pair(log)}
@@ -139,7 +153,11 @@ def _units(db: Session, logs: Sequence[ChangeLog]) -> dict[int, list[ChangeLog]]
         if _is_course(log) and log.op_id is not None:
             units[log.id] = op
         elif pair is not None:
-            units[log.id] = [x for x in op if _pair(x) == pair]
+            moves = [
+                m for x in op if _pair(x) for s in (x.before, x.after) if s and (m := move_of(s))
+            ]
+            pairs = linked(pair, moves)
+            units[log.id] = [x for x in op if _pair(x) in pairs]
         else:
             units[log.id] = [log]
     return units
@@ -163,7 +181,8 @@ def _revertible(db: Session, logs: Sequence[ChangeLog]) -> set[int]:
             return log.id in last_deleted
         return same(log.entity, log.after, current.get((log.entity, log.entity_id)))
 
-    return {id_ for id_, unit in units.items() if all(is_current(x) for x in unit)}
+    whole = {id_: unit for id_, unit in units.items() if all(is_current(x) for x in unit)}
+    return whole.keys() - _covered(db, whole)
 
 
 # ---------- 되돌리기 ----------
@@ -250,6 +269,8 @@ def step(db: Session, user_id: int, *, undo: bool) -> None:
     if op is None or not op.stacked or (op.undone_at is None) != undo:
         raise ConflictError("이미 처리된 요청입니다. 새로고침 후 다시 시도하세요")
     try:
+        if _covered(db, {0: logs}):
+            raise StaleError
         begin_op(db, user_id, stacked=False)
         _replay(db, logs, days, user_id, undo=undo)
     except StaleError as e:
@@ -281,6 +302,9 @@ def revert_batch(db: Session, batch_id: int, user_id: int) -> None:
         "나중에 한 업로드나 수정부터 되돌리세요"
     )
     source = batch.source
+    # 그사이 비운 교실에 다른 반이 들어왔을 수 있다
+    days = _lock_for(db, logs)
+    snapshot = take(db, days)
     try:
         # 기준 데이터를 지우려면 그것을 쓰는 기본 시간표부터 없애야 한다 (이력 번호는 거꾸로다)
         for log in sorted(reversed(logs), key=lambda x: x.entity != "base_slot"):
@@ -307,5 +331,7 @@ def revert_batch(db: Session, batch_id: int, user_id: int) -> None:
         rollback(db)
         raise
     db.expire_all()
+    conflicts, _ = split(db, compare(snapshot, take(db, days), locks=False))
+    reject(db, conflicts)
     db.get_one(ImportBatch, batch_id).reverted_at = dt.datetime.now(dt.UTC)
     flush(db, commit=True)

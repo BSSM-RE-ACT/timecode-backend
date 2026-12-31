@@ -203,7 +203,9 @@ def _apply(cell: Cell, change: ChangeLike) -> Cell:
             if change.new_teacher_id is not None:
                 teachers = _swap_teacher(cell.teacher_ids, change.teacher_id, change.new_teacher_id)
                 upd["teacher_ids"] = tuple(sorted({*teachers, *change.co_teacher_ids}))
-            if change.room_id is not None:
+            # 휴강한 자리에 새로 넣은 수업은 원래 수업의 특별실을 이어받지 않는다
+            added = cell.status == CellStatus.cancelled and change.subject_id is not None
+            if change.room_id is not None or added:
                 upd["room_id"] = change.room_id
     return replace(cell, **upd)  # type: ignore[arg-type]
 

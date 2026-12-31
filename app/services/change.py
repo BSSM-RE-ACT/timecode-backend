@@ -44,8 +44,10 @@ from app.services.common import (
     write_log,
 )
 from app.services.guard import compare, lock_days, reject, split, take
+from app.services.swap_unit import covered, linked_pairs
 
 ENTITY = "change"
+COVERED = "그 뒤에 같은 칸을 또 바꿔서 되돌릴 수 없습니다. 나중에 한 변경부터 되돌리세요"
 STALE = "다른 사람이 먼저 수정했습니다. 새로고침 후 다시 시도하세요"
 
 
@@ -342,15 +344,21 @@ def _update(
 def delete_change(db: Session, change_id: int, user_id: int, version: int | None = None) -> None:
     """교체(swap)는 swap_pair_id로 묶인 짝도 함께 지운다 (명세 4장).
 
+    세 수업 돌리기처럼 여러 쌍이 이어진 교체는 전부 함께 지운다.
     지운 뒤에 원래 수업이 되살아나며 겹치거나, 고정된 칸이 달라지면 지우지 않는다.
     """
-    pair = _get(db, change_id).swap_pair_id
+    found = _get(db, change_id)
     changes, days = _open(
-        db, Change.id == change_id if pair is None else Change.swap_pair_id == pair
+        db,
+        Change.id == change_id
+        if found.swap_pair_id is None
+        else Change.swap_pair_id.in_(linked_pairs(db, found)),
     )
     target = next((c for c in changes if c.id == change_id), None)
     if target is None or version not in (None, target.version):
         raise ConflictError(STALE)
+    if covered(db, {0: {c.id: ChangeRead.model_validate(c).model_dump() for c in changes}}):
+        raise ConflictError(COVERED)
     snapshot = take(db, days)
     begin_op(db, user_id)
     for change in changes:

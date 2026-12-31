@@ -236,6 +236,106 @@ def test_revert_one_swap_of_batch(
     assert db.scalars(select(Change.id)).all() == [made[2]["id"]]
 
 
+def ref(client: TestClient, group_id: int, period: int) -> dict[str, Any]:
+    cell = shown(client, group_id).get(period)
+    at = {"date": str(MON), "period_number": period, "group_id": group_id}
+    return {**at, "version": cell["version"] if cell else "empty"}
+
+
+def shown(client: TestClient, group_id: int) -> dict[int, dict[str, Any]]:
+    board = ok(client.get("/api/timetable/board", params={"week": str(MON)}), 200)
+    [day] = [d for d in board["days"] if d["date"] == str(MON)]
+    return {c["period_number"]: c for c in day["cells"] if c["group_id"] == group_id}
+
+
+def subjects(client: TestClient, group_id: int) -> dict[int, int]:
+    """교시 → 과목. 수업이 있는 칸만."""
+    cells = shown(client, group_id).items()
+    return {p: c["subject_id"] for p, c in cells if c["status"] in ("normal", "changed")}
+
+
+@pytest.fixture
+def two(client: TestClient, db: Session, seed: SimpleNamespace) -> SimpleNamespace:
+    """1반 월 1교시 수학(김), 2교시 국어(이)."""
+    add_slot(db, seed, 1, [seed.g1], [seed.t1])
+    add_slot(db, seed, 2, [seed.g1], [seed.t2], subject=seed.korean)
+    return seed
+
+
+def move(client: TestClient, group_id: int, *steps: tuple[int, int]) -> None:
+    swaps = [
+        {"source": ref(client, group_id, a), "target": ref(client, group_id, b)} for a, b in steps
+    ]
+    ok(client.post(f"{URL}/swap-batch", json={"swaps": swaps}), 201)
+
+
+@pytest.mark.parametrize("by", ["delete", "log"])
+def test_revert_covered_swap(client: TestClient, two: SimpleNamespace, by: str) -> None:
+    """옮기고 빈 자리에 다른 수업을 또 옮겼으면, 나중 것부터 되돌려야 수업이 사라지지 않는다."""
+    g = two.g1.id
+    before = subjects(client, g)
+    move(client, g, (1, 5))
+    move(client, g, (2, 1))
+    moved = subjects(client, g)
+    assert moved == {1: two.korean.id, 5: two.math.id}
+    first, last = (shown(client, g)[p]["change_ids"][-1] for p in (5, 1))
+    rows = {x["entity_id"]: x for x in logs(client)}
+    assert (rows[first]["can_revert"], rows[last]["can_revert"]) == (False, True)
+
+    def revert(change_id: int) -> Any:
+        if by == "log":
+            return client.post(f"{LOGS}/{rows[change_id]['id']}/revert")
+        return client.delete(f"{URL}/{change_id}")
+
+    assert revert(first).status_code == 409
+    assert subjects(client, g) == moved
+    ok(revert(last))
+    ok(revert(first))
+    assert subjects(client, g) == before
+
+
+@pytest.mark.parametrize("by", ["delete", "log"])
+@pytest.mark.parametrize("period", [1, 2, 5])
+def test_revert_chain_together(
+    client: TestClient, two: SimpleNamespace, by: str, period: int
+) -> None:
+    """한 번에 저장한, 이어진 교체는 어느 칸에서 되돌려도 전부 원래대로 돌아간다."""
+    g = two.g1.id
+    before = subjects(client, g)
+    move(client, g, (1, 2), (2, 5))
+    assert subjects(client, g) != before
+    change_id = shown(client, g)[period]["change_ids"][-1]
+    if by == "log":
+        log = next(x for x in logs(client) if x["entity_id"] == change_id)
+        ok(client.post(f"{LOGS}/{log['id']}/revert"))
+    else:
+        ok(client.delete(f"{URL}/{change_id}"))
+    assert subjects(client, g) == before
+    ok(undo(client))
+    assert subjects(client, g) != before
+
+
+def test_separate_swaps_revert_alone(client: TestClient, two: SimpleNamespace) -> None:
+    """한 번에 저장했어도 시간이 이어지지 않은 교체는 따로 되돌린다."""
+    g = two.g1.id
+    move(client, g, (1, 5), (2, 6))
+    ok(client.delete(f"{URL}/{shown(client, g)[5]['change_ids'][-1]}"))
+    assert subjects(client, g) == {1: two.math.id, 6: two.korean.id}
+
+
+def test_undo_swap_changed_by_other(client: TestClient, two: SimpleNamespace, db: Session) -> None:
+    """내가 옮긴 수업을 다른 사람이 휴강했으면, 내 교체 취소로 다른 수업이 휴강되면 안 된다."""
+    move(client, two.g1.id, (1, 2))
+    other = User(email="other@bssm.hs.kr", name="다른 관리자", roles=["admin"])
+    db.add(other)
+    db.commit()
+    _login(other)
+    post(client, type="cancel", group_id=two.g1.id)
+    _login(two.admin)
+    assert undo(client).status_code == 409
+    assert subjects(client, two.g1.id) == {2: two.math.id}
+
+
 # ---------- 칸 고정 ----------
 def test_lock_crud_and_effect(client: TestClient, slots: SimpleNamespace) -> None:  # noqa: F811
     a = post(client, type="cancel", group_id=slots.g1.id)
